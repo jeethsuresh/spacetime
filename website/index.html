@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Events, tasks and occasions together in an offline calendar. Add recurrence and reminders locally, then connect a server when you want sync, invitations or shared calendars.">
+  <meta name="theme-color" content="#101b24">
+  <meta property="og:title" content="Spacetime · Gravitas">
+  <meta property="og:description" content="Events, tasks and occasions together in an offline calendar. Add recurrence and reminders locally, then connect a server when you want sync, invitations or shared calendars.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://jeethsuresh.github.io/spacetime/">
+  <link rel="canonical" href="https://jeethsuresh.github.io/spacetime/">
+  <link rel="stylesheet" href="./gravitas.css">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <title>Spacetime · Gravitas</title>
+</head>
+<body style="--accent:#bcb3ff">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header wrap">
+  <a class="brand" href="https://gravitas.cool"><span class="brand-mark" aria-hidden="true"></span>GRAVITAS</a>
+  <nav aria-label="Page"><a href="#capabilities">Capabilities</a><a href="#protocols">Protocols</a><a href="#downloads">Get Spacetime</a></nav>
+</header>
+<main id="main">
+  <section class="hero wrap" aria-labelledby="project-title">
+    <div class="hero-copy"><p class="eyebrow">Calendar &amp; planning</p><h1 id="project-title">Spacetime</h1><p class="headline">Make room for your day.</p><p class="lede">Events, tasks and occasions together in an offline calendar. Add recurrence and reminders locally, then connect a server when you want sync, invitations or shared calendars.</p><div class="actions"><a href="https://github.com/jeethsuresh/spacetime/releases" class="button primary">GitHub Releases</a><a href="https://apps.gravitas.cool/apps/spacetime" class="button secondary">View in Bazaar</a><a href="https://spacetime.gravitas.cool" class="text-link">Open web app</a></div></div>
+    <div class="identity-panel"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="icon-stage"><img class="product-icon" src="./product.svg" alt="" width="150" height="150"></div><p>Calendar &amp; planning<span>Part of the Gravitas collection</span></p></div>
+  </section>
+  <div class="platform-band"><div class="wrap platforms"><span class="eyebrow">Available on</span><div><span>Android</span><span>Web</span><span>Desktop packages in Bazaar</span></div></div></div>
+  <section id="capabilities" class="section wrap" aria-labelledby="capability-title">
+    <div class="section-intro"><p class="eyebrow">What you can do</p><h2 id="capability-title">Built around<br>your everyday.</h2></div><div class="feature-grid"><article class="feature"><h3>Plan offline</h3><p>Create events, todos and birthdays, search your calendar and edit recurring entries without an account or connection.</p></article><article class="feature"><h3>Reminders on your device</h3><p>Schedule local reminders, including recurring events and todo due dates. Android notification and alarm permissions govern delivery.</p></article><article class="feature"><h3>Sync when connected</h3><p>Local changes queue across restarts. Foreground sync exchanges edits and invitations, with explicit choices for conflicting versions.</p></article><article class="feature"><h3>Calendars you can share</h3><p>Connect the optional Go server for invitations, shared calendars and CalDAV access from compatible clients.</p></article></div>
+  </section>
+  <section class="note-section"><div class="wrap note"><span class="eyebrow">In practice</span><p>Disconnecting keeps the local calendar. Automatic sync retries while the app is visible; notification acceptance does not guarantee immediate operating-system display.</p></div></section>
+  <section id="protocols" class="section wrap protocol-section" aria-labelledby="protocol-title">
+    <div class="section-intro"><p class="eyebrow">For connected apps</p><h2 id="protocol-title">Protocols &<br>capabilities.</h2><p>How Spacetime connects to the rest of your setup.</p></div>
+    <div class="protocol-content"><div class="registry-heading"><span class="tag">Protocol consumer</span><a href="./integration.json" class="">Integration manifest</a></div><h3>Protocol Capability Registry</h3><p>Spacetime consumes appstore version 1.0.0 for invitation and event-update notifications. Its server discovers the recipient’s permitted capability and invokes push.send. It does not expose a calendar provider protocol to the PCR.</p><div class="contract"><div class="contract-heading"><h3>Consumes <code>appstore / 1.0.0</code></h3><a href="./appstore-1.0.0.json" class="">Download specification</a></div><div class="table-scroll"><table><caption class="sr-only">Appstore notification capabilities</caption><thead><tr><th scope="col">Capability</th><th scope="col">Required input fields</th><th scope="col">Required permissions</th></tr></thead><tbody><tr><th scope="row"><code>push.send</code></th><td><code>app, device, payload</code></td><td><code>appstore.push</code></td></tr></tbody></table></div><p class="fine">Each capability accepts an object input. The asynchronous receipt contains <code>id</code> and <code>status: accepted</code>. Acceptance confirms a durable queue entry, not device display. Discovery requires <code>protocols.read</code>.</p></div><details><summary>Example invocation envelope</summary><p class="fine">Illustrative placeholders; submit to the recipient’s discovered Gravitas invocation endpoint with an authorized credential.</p><pre><code>{
+  &quot;id&quot;: &quot;example-request-id&quot;,
+  &quot;protocol&quot;: &quot;appstore&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;capability&quot;: &quot;push.send&quot;,
+  &quot;input&quot;: {
+    &quot;app&quot;: &quot;spacetime&quot;,
+    &quot;payload&quot;: {},
+    &quot;device&quot;: &quot;0000000000000000000000000000000000000000000000000000000000000000&quot;
+  }
+}</code></pre></details><h3 class="connections-title">Project interfaces</h3><div class="table-scroll"><table><caption class="sr-only">Project interfaces and integrations</caption><tbody><tr><th scope="row">CalDAV / iCalendar</th><td>The optional server exposes calendar interoperability for compatible clients.</td></tr><tr><th scope="row">Gravitas PKCE &amp; native broker</th><td>Optional account sign-in connects synchronization and invitations.</td></tr><tr><th scope="row">appstore 1.0.0 · push.send</th><td>The server discovers a recipient’s notification capability and submits an opaque device handle to the PCR.</td></tr></tbody></table></div><p class="fine"><a href="https://github.com/jeethsuresh/iam-server/blob/main/docs/protocol-registry.md" class="">Read the Gravitas PCR contract</a> · <a href="https://github.com/jeethsuresh/appstore/blob/main/protocols/appstore/1.0.0.json" class="">Authoritative appstore specification</a></p></div>
+  </section>
+  <section id="downloads" class="download-section"><div class="wrap"><p class="eyebrow">Make it yours</p><h2>Get Spacetime.</h2><div class="download-grid"><article><h3>GitHub Releases</h3><p>Open GitHub Releases for published packages, version notes and checksums where supplied. Available assets vary by project and release.</p><a href="https://github.com/jeethsuresh/spacetime/releases" class="button primary">View releases</a></article><article><h3>Bazaar</h3><p>Open the project’s Bazaar listing for available platforms, verified installers and release notes. Downloads may require Gravitas sign-in.</p><a href="https://apps.gravitas.cool/apps/spacetime" class="button secondary">View in Bazaar</a></article></div><a href="https://github.com/jeethsuresh/spacetime" class="text-link">Explore the repository</a></div></section>
+  <section class="section wrap sources" aria-labelledby="source-title"><div><p class="eyebrow">From the source</p><h2 id="source-title">Details you can inspect.</h2><p>Capabilities reviewed on 2026-11-29, against repository revision <code>da834906a2cb</code>.</p></div><div class="source-list"><a href="https://github.com/jeethsuresh/spacetime/blob/da834906a2cbb1d15b4883b0836138fdd96df2d5/README.md" class="source-link">README.md</a><a href="https://github.com/jeethsuresh/spacetime/blob/da834906a2cbb1d15b4883b0836138fdd96df2d5/protocols/README.md" class="source-link">protocols/README.md</a><a href="https://github.com/jeethsuresh/spacetime/blob/da834906a2cbb1d15b4883b0836138fdd96df2d5/protocols/appstore/1.0.0.json" class="source-link">protocols/appstore/1.0.0.json</a></div></section>
+</main>
+<footer class="wrap"><div><a class="brand" href="https://gravitas.cool">GRAVITAS</a><p>Explore more from the collection.</p></div><nav aria-label="Related projects"><a href="https://jeethsuresh.github.io/appstore/" class="related-link">Bazaar</a><a href="https://jeethsuresh.github.io/river/" class="related-link">River</a><a href="https://jeethsuresh.github.io/office/" class="related-link">Office</a><a href="https://jeethsuresh.github.io/iam-server/" class="related-link">Gravitas</a></nav><p class="footer-meta">Spacetime · <a href="https://github.com/jeethsuresh/spacetime" class="">Source</a> · <a href="https://apps.gravitas.cool" class="">App collection</a></p></footer>
+</body>
+</html>
