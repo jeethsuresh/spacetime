@@ -5,6 +5,7 @@
   "description": "Events, tasks and occasions together in an offline calendar. Add recurrence and reminders locally, then connect a server when you want sync, invitations or shared calendars.",
   "platforms": [
     "Android",
+    "iOS (TestFlight)",
     "Web",
     "Desktop packages in Bazaar"
   ],
@@ -48,7 +49,8 @@
   "evidence": [
     "README.md",
     "protocols/README.md",
-    "protocols/appstore/1.0.0.json"
+    "protocols/appstore/1.0.0.json",
+    "scripts/ios-release.py"
   ],
   "slug": "spacetime",
   "repository": "https://github.com/jeethsuresh/spacetime",
