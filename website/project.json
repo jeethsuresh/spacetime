@@ -1,0 +1,186 @@
+{
+  "name": "Spacetime",
+  "category": "Calendar & planning",
+  "headline": "Make room for your day.",
+  "description": "Events, tasks and occasions together in an offline calendar. Add recurrence and reminders locally, then connect a server when you want sync, invitations or shared calendars.",
+  "platforms": [
+    "Android",
+    "Web",
+    "Desktop packages in Bazaar"
+  ],
+  "features": [
+    [
+      "Plan offline",
+      "Create events, todos and birthdays, search your calendar and edit recurring entries without an account or connection."
+    ],
+    [
+      "Reminders on your device",
+      "Schedule local reminders, including recurring events and todo due dates. Android notification and alarm permissions govern delivery."
+    ],
+    [
+      "Sync when connected",
+      "Local changes queue across restarts. Foreground sync exchanges edits and invitations, with explicit choices for conflicting versions."
+    ],
+    [
+      "Calendars you can share",
+      "Connect the optional Go server for invitations, shared calendars and CalDAV access from compatible clients."
+    ]
+  ],
+  "connections": [
+    [
+      "CalDAV / iCalendar",
+      "The optional server exposes calendar interoperability for compatible clients."
+    ],
+    [
+      "Gravitas PKCE & native broker",
+      "Optional account sign-in connects synchronization and invitations."
+    ],
+    [
+      "appstore 1.0.0 · push.send",
+      "The server discovers a recipient’s notification capability and submits an opaque device handle to the PCR."
+    ]
+  ],
+  "note": "Disconnecting keeps the local calendar. Automatic sync retries while the app is visible; notification acceptance does not guarantee immediate operating-system display.",
+  "accent": "#bcb3ff",
+  "icon": "spacetime.svg",
+  "live": "https://spacetime.gravitas.cool",
+  "pcr": "sender-device",
+  "evidence": [
+    "README.md",
+    "protocols/README.md",
+    "protocols/appstore/1.0.0.json"
+  ],
+  "slug": "spacetime",
+  "repository": "https://github.com/jeethsuresh/spacetime",
+  "canonical": "https://jeethsuresh.github.io/spacetime/",
+  "reviewed_on": "2026-11-29",
+  "source_revision": "da834906a2cbb1d15b4883b0836138fdd96df2d5",
+  "store_listing": true,
+  "store_url": "https://apps.gravitas.cool/apps/spacetime",
+  "store_label": "View in Bazaar",
+  "icon_file": "product.svg",
+  "related": [
+    {
+      "repo": "appstore",
+      "name": "Bazaar"
+    },
+    {
+      "repo": "river",
+      "name": "River"
+    },
+    {
+      "repo": "office",
+      "name": "Office"
+    },
+    {
+      "repo": "iam-server",
+      "name": "Gravitas"
+    }
+  ],
+  "notification_spec": {
+    "protocol": "appstore",
+    "version": "1.0.0",
+    "capabilities": [
+      {
+        "id": "push.send",
+        "permissions": [
+          "appstore.push"
+        ],
+        "input": {
+          "type": "object",
+          "properties": {
+            "app": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            },
+            "device": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "payload": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "app",
+            "device",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "push.broadcast",
+        "permissions": [
+          "appstore.push",
+          "appstore.push.broadcast"
+        ],
+        "input": {
+          "type": "object",
+          "properties": {
+            "app": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            },
+            "payload": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "app",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "accepted"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}
