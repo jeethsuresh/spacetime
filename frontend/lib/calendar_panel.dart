@@ -1,28 +1,10 @@
 import 'package:flutter/material.dart';
 import 'models.dart';
+import 'app_colours.dart';
+import 'colour_picker.dart';
+export 'colour_picker.dart' show calendarPalette, calendarColorNames;
 
-Color collectionColor(CalendarCollection c) =>
-    Color(int.parse('FF${c.color.replaceFirst('#', '')}', radix: 16));
-const calendarColorNames = [
-  'Green',
-  'Blue',
-  'Purple',
-  'Orange',
-  'Gold',
-  'Teal',
-  'Pink',
-  'Grey',
-];
-const calendarPalette = [
-  '#376B51',
-  '#426EB4',
-  '#9163B3',
-  '#BE6946',
-  '#B88A2C',
-  '#368D94',
-  '#B45578',
-  '#6B7585',
-];
+Color collectionColor(CalendarCollection c) => colourFromHex(c.color);
 
 /// Give new shared calendars a contrasting, least-used default. Saved colours
 /// and local overrides remain explicit user choices.
@@ -551,46 +533,15 @@ class _CalendarDialogState extends State<CalendarDialog> {
               ),
             ),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: [
-                for (final value in calendarPalette)
-                  Semantics(
-                    label:
-                        '${calendarColorNames[calendarPalette.indexOf(value)]} calendar colour',
-                    button: true,
-                    selected: color == value,
-                    child: InkWell(
-                      onTap:
-                          saving
-                              ? null
-                              : () => setState(() {
-                                color = value;
-                                colorChosen = true;
-                              }),
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: Color(
-                            int.parse('FF${value.substring(1)}', radix: 16),
-                          ),
-                          shape: BoxShape.circle,
-                        ),
-                        child:
-                            color == value
-                                ? const Icon(
-                                  Icons.check,
-                                  color: Colors.white,
-                                  size: 17,
-                                )
-                                : null,
-                      ),
-                    ),
-                  ),
-              ],
+            ColourPicker(
+              value: color,
+              onChanged:
+                  saving
+                      ? null
+                      : (value) => setState(() {
+                        color = value;
+                        colorChosen = true;
+                      }),
             ),
             if (kind == 'shared' && widget.calendar == null) ...[
               const SizedBox(height: 12),
