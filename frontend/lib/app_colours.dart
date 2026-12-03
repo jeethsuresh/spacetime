@@ -18,7 +18,15 @@ class AppColours extends ThemeExtension<AppColours> {
   factory AppColours.of(BuildContext context) =>
       Theme.of(context).extension<AppColours>() ??
       AppColours(colourFromHex(defaultAppTint));
-  late final Color accent = ColorScheme.fromSeed(seedColor: tint).primary;
+  late final ColorScheme scheme = ColorScheme.fromSeed(
+    seedColor: tint,
+    surface: Colors.white,
+    dynamicSchemeVariant:
+        HSVColor.fromColor(tint).saturation < .04
+            ? DynamicSchemeVariant.monochrome
+            : DynamicSchemeVariant.fidelity,
+  );
+  late final Color accent = scheme.primary;
   late final Color ink = Color.lerp(Colors.black, tint, .22)!;
   late final Color muted = Color.lerp(const Color(0xFF626262), tint, .16)!;
   late final Color paper = Color.lerp(Colors.white, tint, .035)!;

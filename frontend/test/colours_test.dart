@@ -147,6 +147,23 @@ void main() {
     }
   });
 
+  test(
+    'Neutral app tint choices remain neutral throughout Material controls',
+    () {
+      for (final value in ['#000000', '#FFFFFF', '#888888']) {
+        final theme = appTheme(tint: value);
+        expect(
+          HSVColor.fromColor(theme.colorScheme.primary).saturation,
+          lessThan(.04),
+        );
+        expect(
+          HSVColor.fromColor(theme.colorScheme.secondary).saturation,
+          lessThan(.04),
+        );
+      }
+    },
+  );
+
   test('Pale calendar colours retain distinct invitation shades', () {
     final state = fixture();
     for (final colour in ['#FFFFFF', '#FFFF00', '#000000']) {

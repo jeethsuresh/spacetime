@@ -57,11 +57,7 @@ ThemeData appTheme({String tint = defaultAppTint}) {
     extensions: [colours],
     useMaterial3: true,
     visualDensity: VisualDensity.compact,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: colours.tint,
-      surface: Colors.white,
-      primary: forest,
-    ),
+    colorScheme: colours.scheme,
     scaffoldBackgroundColor: paper,
     fontFamily: 'Spacetime',
     textTheme: TextTheme(
