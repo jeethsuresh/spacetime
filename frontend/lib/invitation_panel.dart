@@ -2,17 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'calendar_panel.dart';
 import 'models.dart';
+import 'entry_colours.dart';
 
 /// Resolve server calendar IDs before grouping, without borrowing another
 /// account's cached calendar or guessing the name of a private collection.
 CalendarCollection? invitationCalendar(CalendarState state, Entry invite) =>
-    state.calendars
-        .where(
-          (c) =>
-              (c.account == state.account || c.account == null) &&
-              (c.id == invite.calendarId || c.remoteId == invite.calendarId),
-        )
-        .firstOrNull;
+    displayCalendar(state, invite);
 
 class InvitationsPanel extends StatelessWidget {
   final CalendarState state;
@@ -321,48 +316,71 @@ class InvitationsPanel extends StatelessWidget {
         '${entries.length} pending ${entries.length == 1 ? 'invitation' : 'invitations'}',
         style: const TextStyle(fontSize: 12),
       ),
-      for (final e in entries) ...[
-        const Divider(height: 20),
-        Text(
-          e.title,
-          key: ValueKey('invite-title-${e.id}'),
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        Text(
-          '@${e.owner}${e.when == null ? '' : ' · ${DateFormat.yMMMd().format(e.when!)}'}',
-          style: const TextStyle(fontSize: 12),
-        ),
-        if (e.data['_response'] != null)
-          Text(
-            'Response queued: ${e.data['_response']}',
-            style: const TextStyle(fontSize: 12),
+      for (final e in entries)
+        Container(
+          key: ValueKey('invitation-tint-${e.id}'),
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: EntryColours.forEntry(state, e).background,
+            border: Border(
+              left: BorderSide(
+                color: EntryColours.forEntry(state, e).accent,
+                width: 3,
+              ),
+            ),
           ),
-        Wrap(
-          spacing: 6,
-          children: [
-            FilledButton(
-              key: ValueKey('accept-invite-${e.id}'),
-              onPressed:
-                  state.loading
-                      ? null
-                      : () => onAction(() => state.respond(e, 'accepted')),
-              child: const Text('Accept'),
-            ),
-            OutlinedButton(
-              key: ValueKey('decline-invite-${e.id}'),
-              onPressed:
-                  state.loading
-                      ? null
-                      : () => onAction(() => state.respond(e, 'declined')),
-              child: const Text('Decline'),
-            ),
-            TextButton(
-              onPressed: () => onDetails(e),
-              child: const Text('Details'),
-            ),
-          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                EntryColours.forEntry(state, e).statusLabel,
+                style: const TextStyle(fontSize: 11),
+              ),
+              Text(
+                e.title,
+                key: ValueKey('invite-title-${e.id}'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                '@${e.owner}${e.when == null ? '' : ' · ${DateFormat.yMMMd().format(e.when!)}'}',
+                style: const TextStyle(fontSize: 12),
+              ),
+              if (e.data['_response'] != null)
+                Text(
+                  'Response queued: ${e.data['_response']}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  FilledButton(
+                    key: ValueKey('accept-invite-${e.id}'),
+                    onPressed:
+                        state.loading
+                            ? null
+                            : () =>
+                                onAction(() => state.respond(e, 'accepted')),
+                    child: const Text('Accept'),
+                  ),
+                  OutlinedButton(
+                    key: ValueKey('decline-invite-${e.id}'),
+                    onPressed:
+                        state.loading
+                            ? null
+                            : () =>
+                                onAction(() => state.respond(e, 'declined')),
+                    child: const Text('Decline'),
+                  ),
+                  TextButton(
+                    onPressed: () => onDetails(e),
+                    child: const Text('Details'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ],
     ], key: ValueKey('invitation-section-${calendar?.id ?? 'other'}'));
   }
 

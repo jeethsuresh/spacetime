@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "version": "0.9.1",
-  "versionCode": 19,
+  "version": "0.9.2",
+  "versionCode": 20,
   "changes": [
-    "Reuse an active Gravitas sign-in when opening the app in your browser.",
-    "Review and grant app access explicitly when connecting for the first time.",
-    "Continue with your existing Gravitas account from the installed app."
+    "Choose any app tint with a colour picker or hex colour, saved on this device.",
+    "Pick custom colours for shared calendars and see matching event tints across calendar views.",
+    "Distinguish lighter pending invitations, richer accepted events, and grey declined events."
   ]
 }

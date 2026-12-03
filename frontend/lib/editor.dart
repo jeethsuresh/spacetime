@@ -1,3 +1,4 @@
+import 'app_colours.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'interaction_juice.dart';
@@ -659,7 +660,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     margin: const EdgeInsets.only(top: 12),
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F5EE),
+                      color: AppColours.of(context).paper,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Column(

@@ -19,6 +19,9 @@ import 'calendar_panel.dart';
 import 'invitation_panel.dart';
 import 'month_pager.dart';
 import 'planner_feedback.dart';
+import 'app_colours.dart';
+import 'colour_picker.dart';
+import 'entry_colours.dart';
 
 const forest = Color(0xFF244F3F);
 const ink = Color(0xFF263C34);
@@ -43,51 +46,56 @@ Future<void> main() async {
   runApp(const SpacetimeApp());
 }
 
-ThemeData appTheme() => ThemeData(
-  useMaterial3: true,
-  visualDensity: VisualDensity.compact,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: forest,
-    surface: Colors.white,
-    primary: forest,
-  ),
-  scaffoldBackgroundColor: paper,
-  fontFamily: 'Spacetime',
-  textTheme: const TextTheme(
-    bodyMedium: TextStyle(color: ink, fontSize: 14),
-    bodySmall: TextStyle(color: muted, fontSize: 12),
-  ),
-  dividerColor: line,
-  inputDecorationTheme: InputDecorationTheme(
-    filled: true,
-    fillColor: paper,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: line),
+ThemeData appTheme({String tint = defaultAppTint}) {
+  final colours = AppColours(colourFromHex(tint));
+  final forest = colours.accent,
+      ink = colours.ink,
+      muted = colours.muted,
+      paper = colours.paper,
+      line = colours.line;
+  return ThemeData(
+    extensions: [colours],
+    useMaterial3: true,
+    visualDensity: VisualDensity.compact,
+    colorScheme: colours.scheme,
+    scaffoldBackgroundColor: paper,
+    fontFamily: 'Spacetime',
+    textTheme: TextTheme(
+      bodyMedium: TextStyle(color: ink, fontSize: 14),
+      bodySmall: TextStyle(color: muted, fontSize: 12),
     ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: line),
+    dividerColor: line,
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: paper,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: line),
+      ),
     ),
-  ),
-  filledButtonTheme: FilledButtonThemeData(
-    style: FilledButton.styleFrom(
-      backgroundColor: forest,
-      foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: forest,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
     ),
-  ),
-  outlinedButtonTheme: OutlinedButtonThemeData(
-    style: OutlinedButton.styleFrom(
-      foregroundColor: ink,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      side: const BorderSide(color: line),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: ink,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        side: BorderSide(color: line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
     ),
-  ),
-);
+  );
+}
 
 class SpacetimeApp extends StatefulWidget {
   final CalendarState? state;
@@ -103,6 +111,16 @@ class _SpacetimeAppState extends State<SpacetimeApp>
   Timer? sessionTimer;
   final history = GravitasNavigationObserver();
   String? historyAccount;
+  ThemeData? cachedTheme;
+  String? cachedTint;
+  ThemeData get currentTheme {
+    if (cachedTheme == null || cachedTint != state.appTint) {
+      cachedTint = state.appTint;
+      cachedTheme = appTheme(tint: state.appTint);
+    }
+    return cachedTheme!;
+  }
+
   bool restoring = true;
   String? error;
   @override
@@ -181,27 +199,33 @@ class _SpacetimeAppState extends State<SpacetimeApp>
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Spacetime',
-    navigatorObservers: [history],
-    builder: (_, child) => GravitasNavigation(observer: history, child: child!),
-    debugShowCheckedModeBanner: false,
-    theme: appTheme(),
-    home: ListenableBuilder(
-      listenable: state,
-      builder: (context, _) {
-        if (restoring) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (historyAccount != state.account) {
-          historyAccount = state.account;
-          history.clear();
-        }
-        return HomePage(key: ValueKey(state.account), state: state);
-      },
-    ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder:
+        (context, _) => MaterialApp(
+          title: 'Spacetime',
+          navigatorObservers: [history],
+          builder:
+              (_, child) =>
+                  GravitasNavigation(observer: history, child: child!),
+          debugShowCheckedModeBanner: false,
+          theme: currentTheme,
+          home: ListenableBuilder(
+            listenable: state,
+            builder: (context, _) {
+              if (restoring) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (historyAccount != state.account) {
+                historyAccount = state.account;
+                history.clear();
+              }
+              return HomePage(key: ValueKey(state.account), state: state);
+            },
+          ),
+        ),
   );
 }
 
@@ -216,10 +240,13 @@ class Brand extends StatelessWidget {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: light ? Colors.white.withValues(alpha: .15) : forest,
+          color:
+              light
+                  ? Colors.white.withValues(alpha: .15)
+                  : AppColours.of(context).accent,
           borderRadius: BorderRadius.circular(11),
         ),
-        child: const Icon(
+        child: Icon(
           Icons.calendar_month_rounded,
           color: Colors.white,
           size: 21,
@@ -232,7 +259,7 @@ class Brand extends StatelessWidget {
           fontSize: 22,
           fontWeight: FontWeight.w700,
           letterSpacing: -1,
-          color: light ? Colors.white : forest,
+          color: light ? Colors.white : AppColours.of(context).accent,
         ),
       ),
     ],
@@ -327,11 +354,11 @@ class _AuthPageState extends State<AuthPage> {
                     const SizedBox(height: 24),
                     Text(
                       register ? 'Create an account' : 'Sign in',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -1,
-                        color: ink,
+                        color: AppColours.of(context).ink,
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -384,7 +411,7 @@ class _AuthPageState extends State<AuthPage> {
                       decoration: InputDecoration(
                         labelText: 'Password',
                         helperText: register ? 'At least 10 characters' : null,
-                        prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                        prefixIcon: Icon(Icons.lock_outline, size: 20),
                         suffixIcon: IconButton(
                           tooltip: obscure ? 'Show password' : 'Hide password',
                           onPressed: () => setState(() => obscure = !obscure),
@@ -420,7 +447,7 @@ class _AuthPageState extends State<AuthPage> {
                         padding: const EdgeInsets.only(top: 16),
                         child: Text(
                           error!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Color(0xFFB34343),
                             height: 1.5,
                           ),
@@ -463,12 +490,19 @@ class _AuthPageState extends State<AuthPage> {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        const Icon(Icons.spa_outlined, size: 18, color: muted),
+                        Icon(
+                          Icons.spa_outlined,
+                          size: 18,
+                          color: AppColours.of(context).muted,
+                        ),
                         const SizedBox(width: 8),
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Have a local demo running?',
-                            style: TextStyle(color: muted, fontSize: 12),
+                            style: TextStyle(
+                              color: AppColours.of(context).muted,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                         TextButton(
@@ -565,7 +599,7 @@ class _GravitasUsernameFormState extends State<GravitasUsernameForm> {
       const SizedBox(height: 6),
       Text(
         'Without a domain, sign in at ${widget.state.gravitasDefaultDomain}.',
-        style: const TextStyle(fontSize: 12),
+        style: TextStyle(fontSize: 12),
       ),
     ],
   );
@@ -615,7 +649,7 @@ class _GravitasLoginState extends State<GravitasLogin> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   state.loginError!,
-                  style: const TextStyle(color: Color(0xFFB34343)),
+                  style: TextStyle(color: Color(0xFFB34343)),
                 ),
               ),
             const SizedBox(height: 16),
@@ -795,7 +829,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   double bottomBarDrag = 0;
   final enabled = kinds.toSet();
   CalendarState get state => widget.state;
-  Color entryColor(Entry e) => collectionColor(state.calendarFor(e));
+  EntryColours entryColours(Entry e) => EntryColours.forEntry(state, e);
+  Color entryColor(Entry e) => entryColours(e).accent;
   List<Entry> get filtered =>
       state.calendarEntries
           .where(
@@ -962,6 +997,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       builder:
           (ctx) => AlertDialog(
+            backgroundColor: entryColours(e).background,
             title: Row(
               children: [
                 Icon(kindIcons[e.kind], color: entryColor(e)),
@@ -978,7 +1014,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   children: [
                     Text(
                       '${kindLabels[e.kind]}${e.recurring ? ' · Repeating' : ''}',
-                      style: const TextStyle(color: muted),
+                      style: TextStyle(color: AppColours.of(context).muted),
                     ),
                     const SizedBox(height: 20),
                     if (e.when != null)
@@ -988,7 +1024,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     if (e.end != null && !e.allDay)
                       Text(
                         'Until ${(state.use24Hour ? DateFormat.yMMMd().add_Hm() : DateFormat.yMMMd().add_jm()).format(e.end!)}',
-                        style: const TextStyle(color: muted),
+                        style: TextStyle(color: AppColours.of(context).muted),
                       ),
                     if (e.location.isNotEmpty)
                       Padding(
@@ -1000,7 +1036,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         padding: const EdgeInsets.only(top: 18),
                         child: Text(
                           e.description,
-                          style: const TextStyle(height: 1.6),
+                          style: TextStyle(height: 1.6),
                         ),
                       ),
                     const SizedBox(height: 20),
@@ -1008,24 +1044,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       e.owner == 'local'
                           ? 'On this device'
                           : 'Organized by @${e.owner}',
-                      style: const TextStyle(color: muted),
+                      style: TextStyle(color: AppColours.of(context).muted),
                     ),
+                    if (entryColours(e).statusLabel.isNotEmpty)
+                      Text(entryColours(e).statusLabel),
                     for (final person in e.attendees.entries)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.person_outline,
                               size: 17,
-                              color: muted,
+                              color: AppColours.of(context).muted,
                             ),
                             const SizedBox(width: 8),
                             Expanded(child: Text('@${person.key}')),
                             Text(
                               person.value,
-                              style: const TextStyle(
-                                color: muted,
+                              style: TextStyle(
+                                color: AppColours.of(context).muted,
                                 fontSize: 12,
                               ),
                             ),
@@ -1033,11 +1071,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                       ),
                     if (e.recurring)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(top: 20),
                         child: Text(
                           'Edits apply to the series. You can skip a single occurrence without changing the remaining schedule.',
-                          style: TextStyle(color: muted, height: 1.5),
+                          style: TextStyle(
+                            color: AppColours.of(context).muted,
+                            height: 1.5,
+                          ),
                         ),
                       ),
                   ],
@@ -1146,11 +1187,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               height: 40,
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(mode, style: const TextStyle(fontSize: 13)),
-                  ),
+                  Expanded(child: Text(mode, style: TextStyle(fontSize: 13))),
                   if (mode == view)
-                    const Icon(Icons.check, size: 16, color: forest),
+                    Icon(
+                      Icons.check,
+                      size: 16,
+                      color: AppColours.of(context).accent,
+                    ),
                 ],
               ),
             ),
@@ -1159,17 +1202,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       height: 34,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        border: Border.all(color: line),
+        border: Border.all(color: AppColours.of(context).line),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (!compact) ...[
-            Text(view, style: const TextStyle(fontSize: 12)),
+            Text(view, style: TextStyle(fontSize: 12)),
             const SizedBox(width: 3),
           ],
-          const Icon(Icons.arrow_drop_down, size: 18),
+          Icon(Icons.arrow_drop_down, size: 18),
         ],
       ),
     ),
@@ -1183,7 +1226,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       autofocus: autofocus,
       decoration: InputDecoration(
         hintText: 'Search',
-        prefixIcon: const Icon(Icons.search, size: 18),
+        prefixIcon: Icon(Icons.search, size: 18),
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 10),
         suffixIcon:
@@ -1191,7 +1234,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ? null
                 : IconButton(
                   tooltip: 'Clear search',
-                  icon: const Icon(Icons.close, size: 17),
+                  icon: Icon(Icons.close, size: 17),
                   onPressed: () {
                     searchController.clear();
                     setState(() => query = '');
@@ -1209,7 +1252,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             key: const ValueKey('header-add-event'),
             tooltip: 'Add event',
             onPressed: () => edit(),
-            icon: const Icon(Icons.add, size: 21),
+            icon: Icon(Icons.add, size: 21),
             style: IconButton.styleFrom(
               minimumSize: const Size(36, 36),
               maximumSize: const Size(36, 36),
@@ -1222,7 +1265,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           : FilledButton.icon(
             key: const ValueKey('header-add-event'),
             onPressed: () => edit(),
-            icon: const Icon(Icons.add, size: 17),
+            icon: Icon(Icons.add, size: 17),
             label: const Text('Add event', style: TextStyle(fontSize: 12)),
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 36),
@@ -1297,10 +1340,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         : page == 2
                         ? 'Invites'
                         : 'Settings',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                   ),
                 ),
               if (canSearch) ...[
@@ -1313,7 +1353,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     icon: Badge(
                       isLabelVisible: query.isNotEmpty,
                       smallSize: 5,
-                      child: const Icon(Icons.search, size: 21),
+                      child: Icon(Icons.search, size: 21),
                     ),
                     style: IconButton.styleFrom(
                       minimumSize: const Size(36, 36),
@@ -1377,7 +1417,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         isScrollControlled: true,
         useSafeArea: true,
         showDragHandle: true,
-        backgroundColor: paper,
+        backgroundColor: AppColours.of(context).paper,
         constraints: const BoxConstraints(maxWidth: 640),
         builder:
             (context) => DraggableScrollableSheet(
@@ -1410,7 +1450,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             IconButton(
                               tooltip: 'Close calendars',
                               onPressed: () => Navigator.pop(context),
-                              icon: const Icon(Icons.close),
+                              icon: Icon(Icons.close),
                             ),
                           ],
                         ),
@@ -1495,8 +1535,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       key: const ValueKey('mobile-navigation'),
       color: Colors.white,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: line)),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: AppColours.of(context).line)),
         ),
         child: SafeArea(
           top: false,
@@ -1520,7 +1560,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           width: 36,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: muted.withValues(alpha: 0.5),
+                            color: AppColours.of(
+                              context,
+                            ).muted.withValues(alpha: 0.5),
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),
@@ -1556,13 +1598,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                       decoration: BoxDecoration(
                                         color:
                                             page == i
-                                                ? const Color(0xFFE7EEE6)
+                                                ? AppColours.of(context).line
                                                 : Colors.transparent,
                                         borderRadius: BorderRadius.circular(18),
                                       ),
                                       child: IconTheme(
                                         data: IconThemeData(
-                                          color: page == i ? forest : muted,
+                                          color:
+                                              page == i
+                                                  ? AppColours.of(
+                                                    context,
+                                                  ).accent
+                                                  : AppColours.of(
+                                                    context,
+                                                  ).muted,
                                         ),
                                         child: navigationIcon(i),
                                       ),
@@ -1571,7 +1620,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                       destinations[i].$1,
                                       style: TextStyle(
                                         fontSize: 11,
-                                        color: page == i ? forest : muted,
+                                        color:
+                                            page == i
+                                                ? AppColours.of(context).accent
+                                                : AppColours.of(context).muted,
                                       ),
                                     ),
                                   ],
@@ -1623,10 +1675,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 color: const Color(0xFFFFEFEA),
                 child: Text(
                   state.error!,
-                  style: const TextStyle(
-                    color: Color(0xFFB34343),
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: Color(0xFFB34343), fontSize: 12),
                 ),
               ),
             Expanded(
@@ -1677,7 +1726,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: Center(
               child: Text(
                 short ? label.substring(0, 1) : label,
-                style: TextStyle(color: muted, fontSize: short ? 10 : 11),
+                style: TextStyle(
+                  color: AppColours.of(context).muted,
+                  fontSize: short ? 10 : 11,
+                ),
               ),
             ),
           ),
@@ -1697,7 +1749,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     child: Padding(
       padding: const EdgeInsets.fromLTRB(3, 0, 3, 2),
       child: Material(
-        color: entryColor(e).withValues(alpha: .12),
+        color: entryColours(e).background,
         borderRadius: BorderRadius.circular(3),
         child: InkWell(
           onTap: () => details(e),
@@ -1715,7 +1767,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
-                  color: ink,
+                  color: entryColours(e).foreground,
                   decoration: e.completed ? TextDecoration.lineThrough : null,
                 ),
               ),
@@ -1783,16 +1835,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                       decoration: BoxDecoration(
                                         color:
                                             date == selected
-                                                ? const Color(0xFFF0F4EE)
+                                                ? AppColours.of(
+                                                  context,
+                                                ).line.withValues(alpha: .35)
                                                 : current
                                                 ? Colors.white
-                                                : const Color(0xFFF8F9F6),
+                                                : AppColours.of(context).paper,
                                         border: Border(
-                                          top: const BorderSide(color: line),
+                                          top: BorderSide(
+                                            color: AppColours.of(context).line,
+                                          ),
                                           right:
                                               col < 6
-                                                  ? const BorderSide(
-                                                    color: line,
+                                                  ? BorderSide(
+                                                    color:
+                                                        AppColours.of(
+                                                          context,
+                                                        ).line,
                                                   )
                                                   : BorderSide.none,
                                         ),
@@ -1813,8 +1872,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                                 height: 23,
                                                 decoration:
                                                     today
-                                                        ? const BoxDecoration(
-                                                          color: forest,
+                                                        ? BoxDecoration(
+                                                          color:
+                                                              AppColours.of(
+                                                                context,
+                                                              ).accent,
                                                           shape:
                                                               BoxShape.circle,
                                                         )
@@ -1828,8 +1890,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                                           today
                                                               ? Colors.white
                                                               : current
-                                                              ? ink
-                                                              : muted,
+                                                              ? AppColours.of(
+                                                                context,
+                                                              ).ink
+                                                              : AppColours.of(
+                                                                context,
+                                                              ).muted,
                                                     ),
                                                   ),
                                                 ),
@@ -1853,9 +1919,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                                       ),
                                                   child: Text(
                                                     '+${entries.length - shown} more',
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontSize: 10,
-                                                      color: muted,
+                                                      color:
+                                                          AppColours.of(
+                                                            context,
+                                                          ).muted,
                                                     ),
                                                   ),
                                                 ),
@@ -1915,8 +1984,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             : 0,
     color: entryColor(e),
     child: Container(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: line)),
+      decoration: BoxDecoration(
+        color: entryColours(e).background,
+        border: Border(bottom: BorderSide(color: AppColours.of(context).line)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1937,7 +2007,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       : DateFormat(
                         state.use24Hour ? 'HH:mm' : 'h:mm a',
                       ).format(e.when!),
-                  style: const TextStyle(fontSize: 12, color: muted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColours.of(context).muted,
+                  ),
                 ),
               ),
             ],
@@ -1947,6 +2020,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           e.title,
           style: TextStyle(
             fontSize: 13,
+            color: entryColours(e).foreground,
             decoration: e.completed ? TextDecoration.lineThrough : null,
           ),
         ),
@@ -1964,14 +2038,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     color:
                         e.overdue && !e.completed
                             ? const Color(0xFFB34343)
-                            : muted,
+                            : AppColours.of(context).muted,
                   ),
                 )
                 : e.location.isEmpty
                 ? null
                 : Text(
                   e.location,
-                  style: const TextStyle(fontSize: 11, color: muted),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColours.of(context).muted,
+                  ),
                 ),
         trailing:
             e.kind == 'todo'
@@ -1998,10 +2075,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget dateHeading(DateTime d) => Container(
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-    color: paper,
+    color: AppColours.of(context).paper,
     child: Text(
       DateFormat('EEEE, MMMM d').format(d),
-      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
     ),
   );
 
@@ -2010,6 +2087,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     dates: [selected],
     entries: filtered,
     colorFor: entryColor,
+    backgroundFor: (e) => entryColours(e).background,
+    foregroundFor: (e) => entryColours(e).foreground,
+    statusFor: (e) => entryColours(e).statusLabel,
     selected: selected,
     use24Hour: state.use24Hour,
     onEntry: details,
@@ -2026,6 +2106,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     dates: List.generate(7, (i) => weekStart.add(Duration(days: i))),
     entries: filtered,
     colorFor: entryColor,
+    backgroundFor: (e) => entryColours(e).background,
+    foregroundFor: (e) => entryColours(e).foreground,
+    statusFor: (e) => entryColours(e).statusLabel,
     selected: selected,
     use24Hour: state.use24Hour,
     onEntry: details,
@@ -2075,10 +2158,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ).first;
           return Container(
             padding: const EdgeInsets.fromLTRB(10, 3, 10, 7),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(
-                right: BorderSide(color: line),
-                bottom: BorderSide(color: line),
+                right: BorderSide(color: AppColours.of(context).line),
+                bottom: BorderSide(color: AppColours.of(context).line),
               ),
             ),
             child: Column(
@@ -2093,7 +2176,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     onPressed: () => select(m, mode: 'Month'),
                     child: Text(
                       DateFormat.MMMM().format(m),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -2127,8 +2210,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                           height: 1,
                                           color:
                                               d == day(DateTime.now())
-                                                  ? forest
-                                                  : ink,
+                                                  ? AppColours.of(
+                                                    context,
+                                                  ).accent
+                                                  : AppColours.of(context).ink,
                                           fontWeight:
                                               d == day(DateTime.now())
                                                   ? FontWeight.w700
@@ -2182,7 +2267,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   liveRegion: true,
                   child: Text(
                     '$completed of ${todos.length} tasks complete',
-                    style: const TextStyle(color: muted, fontSize: 13),
+                    style: TextStyle(
+                      color: AppColours.of(context).muted,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -2198,8 +2286,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         (context, value, _) => LinearProgressIndicator(
                           value: value,
                           minHeight: 3,
-                          backgroundColor: line,
-                          color: forest,
+                          backgroundColor: AppColours.of(context).line,
+                          color: AppColours.of(context).accent,
                         ),
                   ),
                 ),
@@ -2240,7 +2328,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      border: Border.all(color: line),
+      border: Border.all(color: AppColours.of(context).line),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Column(
@@ -2248,7 +2336,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       children: [
         Text(
           title,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 12),
         ...children,
@@ -2263,7 +2351,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Key? key,
   }) => ChoiceChip(
     key: key,
-    label: Text(label, style: const TextStyle(fontSize: 12)),
+    label: Text(label, style: TextStyle(fontSize: 12)),
     selected: selected,
     showCheckmark: false,
     onSelected: (_) => act(action),
@@ -2282,6 +2370,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                settingSection('Appearance', [
+                  const Text('App tint'),
+                  const SizedBox(height: 8),
+                  ColourPicker(
+                    label: 'app',
+                    value: state.appTint,
+                    onChanged:
+                        (value) =>
+                            act(() => state.savePreferences(appTint: value)),
+                  ),
+                  TextButton(
+                    onPressed:
+                        () => act(
+                          () => state.savePreferences(appTint: defaultAppTint),
+                        ),
+                    child: const Text('Reset app tint'),
+                  ),
+                  const Text(
+                    'Shared events use their calendar colour. Pending invitations are lighter, accepted events are richer, and declined events are grey.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ]),
                 settingSection('Calendar preferences', [
                   const Text('Default view', style: TextStyle(fontSize: 12)),
                   const SizedBox(height: 4),
@@ -2298,11 +2408,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                     ],
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 4, bottom: 14),
                     child: Text(
                       'Applies when you open Spacetime.',
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColours.of(context).muted,
+                      ),
                     ),
                   ),
                   const Text('Week starts on', style: TextStyle(fontSize: 12)),
@@ -2334,7 +2447,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                     subtitle: Text(
                       state.use24Hour ? '13:00' : '1:00 PM',
-                      style: const TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColours.of(context).muted,
+                      ),
                     ),
                     value: state.use24Hour,
                     onChanged:
@@ -2345,12 +2461,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   const SizedBox(height: 4),
                   Text(
                     'Time zone: ${state.timezone}',
-                    style: const TextStyle(fontSize: 12),
+                    style: TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Preferences are saved ${kIsWeb ? 'in this browser' : 'on this device'}.',
-                    style: const TextStyle(fontSize: 11, color: muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColours.of(context).muted,
+                    ),
                   ),
                 ]),
                 settingSection('Reminders', [
@@ -2374,14 +2493,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       'Scheduled notifications are available in the Android app.',
                     ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Reminders run on your device. Invite and event alerts use Private Store.',
-                    style: TextStyle(fontSize: 12, color: muted),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColours.of(context).muted,
+                    ),
                   ),
                   if (state.reminderError != null)
                     Text(
                       state.reminderError!,
-                      style: const TextStyle(color: Colors.red),
+                      style: TextStyle(color: Colors.red),
                     ),
                 ]),
                 settingSection('Sync & invites', [
@@ -2401,7 +2523,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   if (state.loginError != null)
                     Text(
                       state.loginError!,
-                      style: const TextStyle(color: Color(0xFFB34343)),
+                      style: TextStyle(color: Color(0xFFB34343)),
                     ),
                   Text(
                     state.connected
@@ -2409,9 +2531,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         : 'No account connected',
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Changes sync automatically while logged in. Offline edits are queued. Updates from other devices are checked hourly while Spacetime is open.',
-                    style: TextStyle(fontSize: 12, color: muted),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColours.of(context).muted,
+                    ),
                   ),
                   if (state.connected) ...[
                     const SizedBox(height: 8),
@@ -2419,13 +2544,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       SelectableText(
                         state.api.base,
                         key: const ValueKey('account-server-address'),
-                        style: const TextStyle(fontSize: 12),
+                        style: TextStyle(fontSize: 12),
                       ),
                       const SizedBox(height: 8),
                     ],
                     Text(
                       '${state.pendingChanges} pending changes${state.lastSync == null ? '' : ' · Last synced ${DateFormat.yMMMd().add_Hm().format(DateTime.parse(state.lastSync!))}'}',
-                      style: const TextStyle(fontSize: 12),
+                      style: TextStyle(fontSize: 12),
                     ),
                   ],
                   const SizedBox(height: 10),
@@ -2438,7 +2563,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           key: const ValueKey('sync-now'),
                           onPressed:
                               state.loading ? null : () => act(state.sync),
-                          icon: const Icon(Icons.sync, size: 17),
+                          icon: Icon(Icons.sync, size: 17),
                           label: Text(state.loading ? 'Syncing…' : 'Sync now'),
                         )
                       else
@@ -2459,7 +2584,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                       builder: (_) => AuthPage(state: state),
                                     ),
                                   ),
-                          icon: const Icon(Icons.person_outline, size: 17),
+                          icon: Icon(Icons.person_outline, size: 17),
                           label: Text(
                             state.usesGravitas ? 'Sign in' : 'Sign in for sync',
                           ),
@@ -2504,15 +2629,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                         ? state.disconnectGravitas
                                         : state.signOut,
                                   ),
-                          icon: const Icon(Icons.logout, size: 17),
+                          icon: Icon(Icons.logout, size: 17),
                           label: const Text('Disconnect'),
                         ),
                     ],
                   ),
                   if (state.conflicts.isNotEmpty) ...[
-                    const Text(
+                    Text(
                       'The server version is shown. Your unsent edits are kept below.',
-                      style: TextStyle(fontSize: 12, color: muted),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColours.of(context).muted,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     for (final entry in state.conflicts)
@@ -2523,9 +2651,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           children: [
                             Text(
                               'Conflict: ${entry.title}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: TextStyle(fontWeight: FontWeight.w600),
                             ),
                             Wrap(
                               spacing: 8,
@@ -2558,9 +2684,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ],
                 ]),
                 if (state.connected && state.user?['password_login'] == false)
-                  const Text(
+                  Text(
                     'Gravitas login does not create a local password. CalDAV clients require a local Spacetime account.',
-                    style: TextStyle(fontSize: 12, color: muted),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColours.of(context).muted,
+                    ),
                   ),
                 if (state.connected && state.user?['password_login'] != false)
                   settingSection('CalDAV', [
@@ -2573,7 +2702,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       SelectableText(
                         url,
                         key: const ValueKey('caldav-address'),
-                        style: const TextStyle(fontSize: 12),
+                        style: TextStyle(fontSize: 12),
                       ),
                       const SizedBox(height: 4),
                     ],
@@ -2588,7 +2717,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           );
                         }
                       },
-                      icon: const Icon(Icons.copy, size: 16),
+                      icon: Icon(Icons.copy, size: 16),
                       label: const Text('Copy calendar URL'),
                     ),
                   ]),

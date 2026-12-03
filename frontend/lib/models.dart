@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'calendar_storage.dart';
+import 'colour_value.dart';
 import 'local_recurrence.dart';
 import 'local_icalendar.dart';
 import 'time_zone.dart';
@@ -220,6 +221,7 @@ class CalendarState extends ChangeNotifier {
   DateTime viewMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime? rangeStart, rangeEnd;
   String defaultView = 'Month';
+  String appTint = '#244F3F';
   int weekStartsOn = 0;
   bool use24Hour = true, notificationsEnabled = false, showInvites = true;
   List<Entry> invitationOccurrences = [];
@@ -348,6 +350,11 @@ class CalendarState extends ChangeNotifier {
       if (values['use_24_hour'] is bool) {
         use24Hour = values['use_24_hour'] as bool;
       }
+      appTint =
+          normalizedColour(
+            values['app_tint'] is String ? values['app_tint'] as String : null,
+          ) ??
+          appTint;
       notificationsEnabled = values['notifications'] == true;
       showInvites = values['show_invites'] != false;
       hiddenCalendars = Set<String>.from(
@@ -364,12 +371,15 @@ class CalendarState extends ChangeNotifier {
 
   Future<void> savePreferences({
     String? defaultView,
+    String? appTint,
     int? weekStartsOn,
     bool? use24Hour,
     bool? notifications,
     bool? showInvites,
   }) async {
     final nextView = defaultView ?? this.defaultView;
+    final nextTint = normalizedColour(appTint ?? this.appTint);
+    if (nextTint == null) throw ApiException('Choose a valid colour.');
     final nextWeek = weekStartsOn ?? this.weekStartsOn;
     if (!['Daily', 'Weekly', 'Month', 'Yearly'].contains(nextView) ||
         ![0, 1].contains(nextWeek)) {
@@ -388,6 +398,7 @@ class CalendarState extends ChangeNotifier {
       preferenceKey,
       jsonEncode({
         'default_view': nextView,
+        'app_tint': nextTint,
         'week_starts_on': nextWeek,
         'use_24_hour': use24Hour ?? this.use24Hour,
         'notifications': enabled,
@@ -398,6 +409,7 @@ class CalendarState extends ChangeNotifier {
       }),
     );
     this.defaultView = nextView;
+    this.appTint = nextTint;
     this.weekStartsOn = nextWeek;
     this.use24Hour = use24Hour ?? this.use24Hour;
     notificationsEnabled = enabled;

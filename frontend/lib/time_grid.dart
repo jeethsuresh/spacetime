@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'models.dart';
 import 'planner_feedback.dart';
+import 'app_colours.dart';
 
 const _ink = Color(0xFF263C34), _line = Color(0xFFE6EAE1);
 const _colors = {
@@ -120,7 +121,8 @@ class TimeGrid extends StatefulWidget {
   final DateTime selected;
   final bool use24Hour;
   final void Function(Entry) onEntry;
-  final Color Function(Entry)? colorFor;
+  final Color Function(Entry)? colorFor, backgroundFor, foregroundFor;
+  final String Function(Entry)? statusFor;
   final void Function(DateTime, Offset)? onCreateAt;
   final String? feedbackEntry;
   final String? feedbackRecurrence;
@@ -137,6 +139,9 @@ class TimeGrid extends StatefulWidget {
     required this.onOpenDay,
     required this.onCreate,
     this.colorFor,
+    this.backgroundFor,
+    this.foregroundFor,
+    this.statusFor,
     this.onCreateAt,
     this.feedbackEntry,
     this.feedbackRecurrence,
@@ -197,7 +202,10 @@ class _TimeGridState extends State<TimeGrid> {
     signal: feedbackFor(e),
     color: widget.colorFor?.call(e) ?? _colors[e.kind] ?? _ink,
     child: Tooltip(
-      message: e.title,
+      message: [
+        e.title,
+        widget.statusFor?.call(e) ?? '',
+      ].where((s) => s.isNotEmpty).join(' · '),
       child: InkWell(
         onTap: () => widget.onEntry(e),
         child: Container(
@@ -205,8 +213,10 @@ class _TimeGridState extends State<TimeGrid> {
           margin: const EdgeInsets.fromLTRB(2, 1, 2, 1),
           padding: const EdgeInsets.symmetric(horizontal: 5),
           decoration: BoxDecoration(
-            color: (widget.colorFor?.call(e) ?? _colors[e.kind] ?? _ink)
-                .withValues(alpha: .15),
+            color:
+                widget.backgroundFor?.call(e) ??
+                (widget.colorFor?.call(e) ?? _colors[e.kind] ?? _ink)
+                    .withValues(alpha: .15),
             borderRadius: BorderRadius.circular(4),
           ),
           alignment: Alignment.centerLeft,
@@ -214,7 +224,10 @@ class _TimeGridState extends State<TimeGrid> {
             e.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: _ink),
+            style: TextStyle(
+              fontSize: 11,
+              color: widget.foregroundFor?.call(e) ?? _ink,
+            ),
           ),
         ),
       ),
@@ -317,7 +330,9 @@ class _TimeGridState extends State<TimeGrid> {
                                           alignment: Alignment.center,
                                           color:
                                               day(date) == day(widget.selected)
-                                                  ? const Color(0xFFF0F4EE)
+                                                  ? AppColours.of(
+                                                    context,
+                                                  ).line.withValues(alpha: .35)
                                                   : Colors.white,
                                           child: Text(
                                             count == 1
@@ -333,7 +348,9 @@ class _TimeGridState extends State<TimeGrid> {
                                               color:
                                                   day(date) ==
                                                           day(DateTime.now())
-                                                      ? const Color(0xFF244F3F)
+                                                      ? AppColours.of(
+                                                        context,
+                                                      ).accent
                                                       : _ink,
                                             ),
                                           ),
@@ -506,7 +523,7 @@ class _TimeGridState extends State<TimeGrid> {
     final start = e.kind == 'todo' ? e.when! : e.start ?? e.when!;
     final end = e.kind == 'todo' ? null : e.end;
     final label =
-        '${e.title}, ${e.kind == 'todo' ? 'Due ' : ''}${clock(start)}${end == null ? '' : '–${clock(end)}'}${s.continuesBefore ? ', continues from previous day' : ''}${s.continuesAfter ? ', continues next day' : ''}';
+        '${e.title}${(widget.statusFor?.call(e) ?? '').isEmpty ? '' : ', ${widget.statusFor!(e)}'}, ${e.kind == 'todo' ? 'Due ' : ''}${clock(start)}${end == null ? '' : '–${clock(end)}'}${s.continuesBefore ? ', continues from previous day' : ''}${s.continuesAfter ? ', continues next day' : ''}';
     return PlannerEntryFeedback(
       signal: feedbackFor(e),
       color: color,
@@ -518,7 +535,9 @@ class _TimeGridState extends State<TimeGrid> {
         child: Tooltip(
           message: label,
           child: Material(
-            color: color.withValues(alpha: e.completed ? .10 : .20),
+            color:
+                widget.backgroundFor?.call(e) ??
+                color.withValues(alpha: e.completed ? .10 : .20),
             borderRadius: BorderRadius.circular(4),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -555,7 +574,8 @@ class _TimeGridState extends State<TimeGrid> {
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     height: 1.15,
-                                    color: _ink,
+                                    color:
+                                        widget.foregroundFor?.call(e) ?? _ink,
                                     decoration:
                                         e.completed
                                             ? TextDecoration.lineThrough
@@ -568,9 +588,10 @@ class _TimeGridState extends State<TimeGrid> {
                                   '${s.continuesBefore ? '← ' : ''}${clock(start)}${end == null ? '' : '–${clock(end)}'}${s.continuesAfter ? ' →' : ''}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
-                                    color: _ink,
+                                    color:
+                                        widget.foregroundFor?.call(e) ?? _ink,
                                   ),
                                 ),
                             ],
