@@ -130,6 +130,11 @@ func findCalendarResource(tx *bolt.Tx, calendarID, resource string) (Event, erro
 	return Event{}, errNotFound
 }
 func calendarObject(ctx context.Context, e Event) (*caldav.CalendarObject, error) {
+	var err error
+	e, err = eventForViewer(e, currentUser(ctx))
+	if err != nil {
+		return nil, err
+	}
 	cal, err := ical.NewDecoder(strings.NewReader(e.Raw)).Decode()
 	if err != nil {
 		return nil, err
@@ -289,7 +294,17 @@ func (b *davBackend) PutCalendarObject(ctx context.Context, p string, cal *ical.
 			e.ID = randomID()
 		}
 		e.Owner, e.Resource, e.Updated, e.Version = currentUser(ctx), name, time.Now().UTC(), old.Version+1
+		if old.ID != "" {
+			if old.Owner != currentUser(ctx) && e.Kind != old.Kind {
+				return davError(403, "Only the creator can change the entry type")
+			}
+			e.Owner = old.Owner
+			if e.Kind == "event" {
+				e.Organizers = old.Organizers
+			}
+		}
 		e.CalendarID = calendarID
+		e.InviteVisibility, e.Invitees, e.LinkAttendees = old.InviteVisibility, old.Invitees, old.LinkAttendees
 		// CalDAV storage does not implement scheduling. Existing app invitations remain authoritative.
 		if old.Attendees != nil {
 			e.Attendees = old.Attendees
@@ -325,7 +340,7 @@ func (b *davBackend) DeleteCalendarObject(ctx context.Context, p string) error {
 		if err != nil {
 			return err
 		}
-		if !canMutateEvent(ctx, e) {
+		if !canManageEvent(ctx, e) {
 			return davError(403, "Only the author can remove this entry")
 		}
 		h, _ := ctx.Value(davHeadersKey{}).(davHeaders)

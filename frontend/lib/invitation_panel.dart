@@ -363,6 +363,20 @@ class InvitationsPanel extends StatelessWidget {
                                 onAction(() => state.respond(e, 'accepted')),
                     child: const Text('Accept'),
                   ),
+                  for (final response
+                      in {
+                        'accepted_plus_one': 'Going +1',
+                        'tentative': 'Maybe',
+                      }.entries)
+                    OutlinedButton(
+                      onPressed:
+                          state.loading
+                              ? null
+                              : () => onAction(
+                                () => state.respond(e, response.key),
+                              ),
+                      child: Text(response.value),
+                    ),
                   OutlinedButton(
                     key: ValueKey('decline-invite-${e.id}'),
                     onPressed:

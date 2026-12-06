@@ -47,6 +47,8 @@ class Entry {
           ? 'occasion'
           : data['kind'] as String;
   String get owner => data['owner'] as String? ?? 'local';
+  List<String> get organizers =>
+      List<String>.from(data['organizers'] as List? ?? []);
   String get calendarId => data['calendar_id'] as String? ?? 'device';
   bool get allDay => data['all_day'] == true;
   bool get yearly => data['yearly'] == true;
@@ -253,12 +255,20 @@ class CalendarState extends ChangeNotifier {
       deviceCalendar();
   bool canCreateIn(CalendarCollection c) =>
       !c.readOnly && (c.account == null || !connected || c.account == account);
-  bool canEdit(Entry entry) =>
-      entry.data['_conflict_pending'] != true &&
-      canCreateIn(calendarFor(entry)) &&
-      (entry.owner == 'local' ||
-          entry.data['_editable'] == true ||
-          entry.owner == username);
+  bool coOrganizes(Entry entry) =>
+      connected &&
+      entry.data['_account'] == account &&
+      entry.organizers.contains(username);
+  bool canManageEvent(Entry entry) => canEdit(entry) && !coOrganizes(entry);
+  bool canEdit(Entry entry) {
+    if (entry.data['_conflict_pending'] == true) return false;
+    if (coOrganizes(entry)) return true;
+    return canCreateIn(calendarFor(entry)) &&
+        (entry.owner == 'local' ||
+            entry.data['_editable'] == true ||
+            entry.owner == username);
+  }
+
   int get pendingChanges =>
       calendars.where((c) => c.dirty).length +
       entries.where((e) => e.data['_dirty'] == true).length +
@@ -945,7 +955,10 @@ class CalendarState extends ChangeNotifier {
           old?.calendarId ??
           selectedCalendarId;
       final calendar = calendars.where((c) => c.id == calendarId).firstOrNull;
-      if (calendar == null || !canCreateIn(calendar)) {
+      final coOrganizer = old != null && coOrganizes(old);
+      if (calendar == null ||
+          (!coOrganizer && !canCreateIn(calendar)) ||
+          (coOrganizer && calendarId != old.calendarId)) {
         throw ApiException(
           'This calendar is read-only or belongs to another account.',
         );
@@ -960,7 +973,7 @@ class CalendarState extends ChangeNotifier {
         'calendar_id': calendarId,
         'uid': old?.data['uid'] ?? '$identifier@spacetime.local',
         'owner': old?.owner ?? 'local', 'version': (old?.version ?? 0) + 1,
-        '_editable': true, '_dirty': true,
+        '_editable': !coOrganizer, '_dirty': true,
         '_pending_exceptions':
             old?.data['_pending_exceptions'] ?? <String, dynamic>{},
         // Reminders are preferences on this device, never sent to the server.
@@ -991,8 +1004,8 @@ class CalendarState extends ChangeNotifier {
 
   Future<void> remove(Entry entry) => _transaction(() {
     final master = entries.firstWhere((e) => e.id == entry.id);
-    if (!canEdit(master)) {
-      throw ApiException('Only the organizer can delete this entry.');
+    if (!canManageEvent(master)) {
+      throw ApiException('Only the creator can delete this entry.');
     }
     if (master.data['_remote_id'] != null) {
       tombstones = [...tombstones, master.data];
@@ -1040,15 +1053,75 @@ class CalendarState extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, dynamic>> eventInviteLink(Entry entry) async {
+    if (!connected) {
+      throw ApiException(
+        'Sign in in Settings to share an event link. Your event is saved on this device.',
+      );
+    }
+    final binding = account;
+    await sync();
+    if (!connected || account != binding) {
+      throw ApiException('The account changed. Open the event again.');
+    }
+    final current = entries.where((e) => e.id == entry.id).firstOrNull;
+    if (current == null ||
+        !canEdit(current) ||
+        current.data['_dirty'] == true ||
+        current.data['_conflict'] != null) {
+      throw ApiException(
+        'Sync this event and resolve any conflicts before sharing.',
+      );
+    }
+    final remoteId = current.data['_remote_id'];
+    if (remoteId == null) throw ApiException('Sync this event before sharing.');
+    final result = Map<String, dynamic>.from(
+      await api.request('GET', '/api/events/$remoteId/invite-link') as Map,
+    );
+    if (!connected || account != binding) {
+      throw ApiException('The account changed. Open the event again.');
+    }
+    if (result['url'] is! String) {
+      throw ApiException('Link invitations are off for this event.');
+    }
+    return result;
+  }
+
+  Future<Map<String, dynamic>> eventGuests(Entry entry) async {
+    if (!connected) throw ApiException('Sign in to view the guest list.');
+    final binding = account;
+    final remoteId = entry.data['_remote_id'] as String? ?? entry.id;
+    await sync();
+    if (!connected || account != binding) {
+      throw ApiException('The account changed. Open the event again.');
+    }
+    final result = Map<String, dynamic>.from(
+      await api.request('GET', '/api/events/$remoteId/invite-link') as Map,
+    );
+    if (!connected || account != binding) {
+      throw ApiException('The account changed. Open the event again.');
+    }
+    return result;
+  }
+
   Future<void> respond(Entry entry, String status) async {
     if (!connected) throw ApiException('Sign in to respond to invitations.');
+    final remoteId = entry.data['_remote_id'] as String? ?? entry.id;
     // Responses are durable offline changes, queued for foreground autosync.
     await _transaction(() {
+      if (!invitations.any(
+        (e) => e.id == remoteId && e.data['_account'] == account,
+      )) {
+        invitations = [
+          ...invitations,
+          Entry({...entry.data, 'id': remoteId, '_account': account}),
+        ];
+      }
       invitations =
           invitations
               .map(
                 (e) =>
-                    e.id == entry.id &&
+                    e.id == remoteId &&
                             (e.data['_account'] == null ||
                                 e.data['_account'] == account)
                         ? Entry({...e.data, '_response': status})
@@ -1108,7 +1181,14 @@ class CalendarState extends ChangeNotifier {
   }
 
   Map<String, dynamic> _wire(Entry e) => {
-    'calendar_id': calendarFor(e).remoteId ?? 'default-$username',
+    'calendar_id':
+        coOrganizes(e)
+            ? e.data['_remote_calendar_id']
+            : (calendarFor(e).remoteId ?? 'default-$username'),
+    if (!coOrganizes(e) && e.data.containsKey('organizers'))
+      'organizers': e.organizers,
+    if (!coOrganizes(e) && e.data.containsKey('attendees'))
+      'attendees': e.data['attendees'],
     for (final field in [
       'id',
       'uid',
@@ -1123,7 +1203,8 @@ class CalendarState extends ChangeNotifier {
       'rdates',
       'exdates',
       'completed',
-      'attendees',
+      'invite_visibility',
+      'invitees',
       'start',
       'end',
       'due',
@@ -1235,7 +1316,9 @@ class CalendarState extends ChangeNotifier {
     entries = [...entries]
       ..[index] = Entry({
         ...current.data,
-        'owner': username,
+        'owner':
+            remote['owner'] ??
+            (coOrganizes(current) ? current.owner : username),
         '_account': binding,
         '_remote_id': remote['id'],
         '_remote_version': revision,
@@ -1314,7 +1397,7 @@ class CalendarState extends ChangeNotifier {
             (e.data['_account'] == null || e.data['_account'] == binding),
       )) {
         ensureBinding();
-        if (!canCreateIn(calendarFor(entry))) {
+        if (!coOrganizes(entry) && !canCreateIn(calendarFor(entry))) {
           continue;
         }
         final existing =
@@ -1386,9 +1469,15 @@ class CalendarState extends ChangeNotifier {
       for (final invite in [...invitations].where(
         (e) => e.data['_response'] != null && e.data['_account'] == binding,
       )) {
-        await api.request('POST', '/api/events/${invite.id}/respond', {
-          'status': invite.data['_response'],
-        });
+        ensureBinding();
+        try {
+          await api.request('POST', '/api/events/${invite.id}/respond', {
+            'status': invite.data['_response'],
+          });
+        } on ApiException catch (e) {
+          if (e.status != 404) rethrow;
+          // The event was deleted or the organizer revoked this invitation.
+        }
         sentResponses[invite.id] = invite.data['_response'] as String;
       }
       final values = await Future.wait([
@@ -1419,7 +1508,7 @@ class CalendarState extends ChangeNotifier {
           );
           final old = index < 0 ? null : next[index];
           if (old?.data['_dirty'] == true) {
-            if (!canCreateIn(calendarFor(old!)) ||
+            if ((!coOrganizes(old!) && !canCreateIn(calendarFor(old))) ||
                 old.data['_remote_version'] != item['version']) {
               next[index] = Entry({...old.data, '_conflict': item});
             }
@@ -1433,6 +1522,7 @@ class CalendarState extends ChangeNotifier {
             'id': old?.id ?? _id(),
             '_account': binding,
             '_remote_id': item['id'],
+            '_remote_calendar_id': item['calendar_id'],
             '_remote_version': item['version'],
             '_dirty': false,
             '_editable': item['owner'] == username,

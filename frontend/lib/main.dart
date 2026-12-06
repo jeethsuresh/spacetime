@@ -20,6 +20,7 @@ import 'invitation_panel.dart';
 import 'month_pager.dart';
 import 'planner_feedback.dart';
 import 'app_colours.dart';
+import 'event_link_panel.dart';
 import 'colour_picker.dart';
 import 'entry_colours.dart';
 
@@ -1046,6 +1047,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           : 'Organized by @${e.owner}',
                       style: TextStyle(color: AppColours.of(context).muted),
                     ),
+                    if (e.organizers.isNotEmpty)
+                      Text(
+                        'Co-organizers: ${e.organizers.map((name) => "@$name").join(", ")}',
+                      ),
                     if (entryColours(e).statusLabel.isNotEmpty)
                       Text(entryColours(e).statusLabel),
                     for (final person in e.attendees.entries)
@@ -1086,6 +1091,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
             ),
             actions: [
+              if (!state.canEdit(e) &&
+                  e.attendees.containsKey(state.username)) ...[
+                for (final response
+                    in {
+                      'accepted': 'Going',
+                      'accepted_plus_one': 'Going +1',
+                      'tentative': 'Maybe',
+                      'declined': 'Not going',
+                    }.entries)
+                  TextButton(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await act(() => state.respond(e, response.key));
+                    },
+                    child: Text(response.value),
+                  ),
+                if (e.attendees[state.username] != 'pending')
+                  TextButton(
+                    onPressed:
+                        () => showDialog<void>(
+                          context: ctx,
+                          builder:
+                              (_) => EventLinkPanel(
+                                state: state,
+                                entry: e,
+                                organizer: false,
+                              ),
+                        ),
+                    child: const Text('Guest list'),
+                  ),
+              ],
+              if (state.canEdit(e) &&
+                  (e.data['invite_visibility'] as String? ?? '').isNotEmpty)
+                TextButton(
+                  onPressed:
+                      () => showDialog<void>(
+                        context: ctx,
+                        builder: (_) => EventLinkPanel(state: state, entry: e),
+                      ),
+                  child: const Text('Invite link & guests'),
+                ),
               if (state.canEdit(e) && e.recurring && e.recurrenceId != null)
                 TextButton(
                   onPressed: () async {
@@ -1094,7 +1140,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   },
                   child: const Text('Skip this occurrence'),
                 ),
-              if (state.canEdit(e))
+              if (state.canManageEvent(e))
                 TextButton(
                   onPressed: () async {
                     final confirmed = await showDialog<bool>(

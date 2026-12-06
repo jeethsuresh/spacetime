@@ -1,4 +1,5 @@
 import 'app_colours.dart';
+import 'event_link_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'interaction_juice.dart';
@@ -38,6 +39,16 @@ class _EntryEditorState extends State<EntryEditor> {
   late final people = TextEditingController(
     text: widget.entry?.attendees.keys.join(', ') ?? '',
   );
+  late final organizers = TextEditingController(
+    text: widget.entry?.organizers.join(', ') ?? '',
+  );
+  bool get coOrganizer =>
+      widget.entry != null && widget.state.coOrganizes(widget.entry!);
+  late final invitedContacts = TextEditingController(
+    text: (widget.entry?.data['invitees'] as List? ?? []).join(', '),
+  );
+  late String inviteVisibility =
+      widget.entry?.data['invite_visibility'] as String? ?? '';
   late final timezone = TextEditingController(
     text: widget.entry?.timezone ?? widget.state.timezone,
   );
@@ -143,7 +154,15 @@ class _EntryEditorState extends State<EntryEditor> {
 
   @override
   void dispose() {
-    for (final c in [title, location, notes, people, timezone]) {
+    for (final c in [
+      title,
+      location,
+      notes,
+      people,
+      timezone,
+      invitedContacts,
+      organizers,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -245,6 +264,25 @@ class _EntryEditorState extends State<EntryEditor> {
           special || calendar.kind != 'personal'
               ? <String, String>{}
               : {for (final n in names) n: 'pending'},
+      'invite_visibility':
+          kind == 'event' && calendar.kind != 'source' ? inviteVisibility : '',
+      'invitees':
+          kind == 'event' && calendar.kind != 'source'
+              ? invitedContacts.text
+                  .split(',')
+                  .map((v) => v.trim())
+                  .where((v) => v.isNotEmpty)
+                  .toList()
+              : <String>[],
+      if (!coOrganizer && calendar.kind != 'source')
+        'organizers':
+            kind == 'event'
+                ? organizers.text
+                    .split(',')
+                    .map((v) => v.trim())
+                    .where((v) => v.isNotEmpty)
+                    .toList()
+                : <String>[],
       'version': widget.entry?.version ?? 0,
       if (kind != 'todo' || repeating) ...{
         'start': stamp(start),
@@ -264,6 +302,15 @@ class _EntryEditorState extends State<EntryEditor> {
       setState(() => error = 'Select at least one weekday.');
       return false;
     }
+    if (kind == 'event' &&
+        calendar.kind != 'source' &&
+        inviteVisibility == 'private' &&
+        invitedContacts.text.trim().isEmpty) {
+      setState(
+        () => error = 'Add at least one invited contact for a private link.',
+      );
+      return false;
+    }
     alignSchedule();
     if (kind != 'todo' &&
         (allDay ? day(end).isBefore(day(start)) : !end.isAfter(start))) {
@@ -273,7 +320,7 @@ class _EntryEditorState extends State<EntryEditor> {
     return true;
   }
 
-  Future<void> save() async {
+  Future<void> save({bool share = false}) async {
     if (saving) return;
     if (!validate()) return;
     setState(() {
@@ -286,6 +333,18 @@ class _EntryEditorState extends State<EntryEditor> {
         id: widget.entry?.id,
       );
       if (mounted) widget.onSaved?.call(saved);
+      if (!mounted) return;
+      if (share) {
+        await showDialog<void>(
+          context: context,
+          builder:
+              (_) => EventLinkPanel(
+                state: widget.state,
+                entry: saved,
+                fetchOnOpen: true,
+              ),
+        );
+      }
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
@@ -444,6 +503,7 @@ class _EntryEditorState extends State<EntryEditor> {
                 ],
                 onChanged:
                     saving ||
+                            coOrganizer ||
                             (widget.entry != null &&
                                 widget.state.calendarFor(widget.entry!).kind ==
                                     'source')
@@ -466,7 +526,7 @@ class _EntryEditorState extends State<EntryEditor> {
                       ),
                       selected: kind == k,
                       onSelected:
-                          saving
+                          saving || coOrganizer
                               ? null
                               : (_) {
                                 setState(() {
@@ -760,7 +820,7 @@ class _EntryEditorState extends State<EntryEditor> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                if (calendar.kind == 'personal')
+                if (calendar.kind == 'personal' && !coOrganizer)
                   TextFormField(
                     controller: people,
                     decoration: const InputDecoration(
@@ -771,6 +831,65 @@ class _EntryEditorState extends State<EntryEditor> {
                     ),
                   ),
                 const SizedBox(height: 10),
+              ],
+              if (kind == 'event' && calendar.kind != 'source' && !coOrganizer)
+                TextFormField(
+                  controller: organizers,
+                  maxLength: 3000,
+                  decoration: const InputDecoration(
+                    labelText: 'Co-organizers (optional)',
+                    helperText:
+                        'Comma-separated Spacetime usernames. Co-organizers can edit and share this event.',
+                  ),
+                ),
+              if (kind == 'event' && calendar.kind != 'source') ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Link invitations',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final option
+                        in {
+                          '': 'Off',
+                          'public': 'Public',
+                          'private': 'Private',
+                        }.entries)
+                      ChoiceChip(
+                        label: Text(option.value),
+                        selected: inviteVisibility == option.key,
+                        onSelected:
+                            saving
+                                ? null
+                                : (_) => setState(
+                                  () => inviteVisibility = option.key,
+                                ),
+                      ),
+                  ],
+                ),
+                if (inviteVisibility.isNotEmpty)
+                  Text(
+                    inviteVisibility == 'public'
+                        ? 'Anyone with the link can RSVP without an account.'
+                        : 'Guests must enter an invited contact to open the link.',
+                  ),
+                if (inviteVisibility == 'private')
+                  TextFormField(
+                    controller: invitedContacts,
+                    maxLength: 10000,
+                    decoration: const InputDecoration(
+                      labelText: 'Invited contacts',
+                      hintText: 'jamie, +1 416 555 0100, sam@example.com',
+                      helperText:
+                          'Separate usernames, phones with country code, or emails with commas.',
+                    ),
+                  ),
+                if (inviteVisibility.isNotEmpty)
+                  const Text(
+                    'Guests see the guest list after responding. Sign in and sync to share. Changing privacy or turning links off revokes previous links.',
+                  ),
               ],
               TextFormField(
                 controller: notes,
@@ -800,6 +919,14 @@ class _EntryEditorState extends State<EntryEditor> {
                 runSpacing: 8,
                 alignment: WrapAlignment.end,
                 children: [
+                  if (kind == 'event' &&
+                      calendar.kind != 'source' &&
+                      inviteVisibility.isNotEmpty)
+                    OutlinedButton.icon(
+                      onPressed: saving ? null : () => save(share: true),
+                      icon: const Icon(Icons.link),
+                      label: const Text('Save & get invite link'),
+                    ),
                   TextButton(
                     onPressed: saving ? null : () => Navigator.pop(context),
                     child: const Text('Cancel'),
@@ -808,7 +935,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     enabled: !saving,
                     builder:
                         (context, pose) => FilledButton.icon(
-                          onPressed: saving ? null : save,
+                          onPressed: saving ? null : () => save(),
                           icon: pose.deform(
                             Icon(saving ? Icons.hourglass_top : Icons.check),
                           ),

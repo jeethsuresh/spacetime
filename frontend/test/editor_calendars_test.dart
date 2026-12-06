@@ -44,6 +44,39 @@ Future<void> openEditor(WidgetTester tester, CalendarState state) async {
 }
 
 void main() {
+  testWidgets('Private link entry requires contacts and saves offline', (
+    tester,
+  ) async {
+    final state = CalendarState(Api(), storage: MemoryCalendarStorage());
+    await openEditor(tester, state);
+    await tester.enterText(find.widgetWithText(TextField, 'Title'), 'Dinner');
+    final private = find.widgetWithText(ChoiceChip, 'Private');
+    await tester.ensureVisible(private);
+    await tester.tap(private);
+    await tester.pumpAndSettle();
+    final save = find.text('Create entry');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(state.entries, isEmpty);
+    expect(
+      find.text('Add at least one invited contact for a private link.'),
+      findsOneWidget,
+    );
+    final contacts = find.widgetWithText(TextField, 'Invited contacts');
+    await tester.ensureVisible(contacts);
+    await tester.enterText(contacts, 'Jamie, +1 416 555 0100, sam@example.com');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final entry = state.entries.single;
+    expect(entry.data['invite_visibility'], 'private');
+    expect(entry.data['invitees'], [
+      'Jamie',
+      '+1 416 555 0100',
+      'sam@example.com',
+    ]);
+  });
   testWidgets(
     'Add event falls back from a read-only selected calendar and saves to Personal',
     (tester) async {

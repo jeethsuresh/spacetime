@@ -90,6 +90,16 @@ Calendar URL:  http://localhost:8080/dav/USERNAME/calendars/default/
 
 Settings provides a copyable CalDAV URL. Use HTTPS for connections over a network. `VEVENT` represents events and occasions; `VTODO` represents todos. `X-SPACETIME-KIND` identifies special types; old `X-DAYBOOK-KIND` metadata is read for migration. Existing UIDs ending in `@daybook` intentionally keep their identity.
 
+### Public and private event links
+
+In an event editor, choose **Link invitations → Public** or **Private** on a personal or shared calendar. Private links require a comma-separated list of invited Gravitas usernames, emails, or phone numbers including country code. **Save & get invite link** saves locally, then syncs and opens the copyable browser URL; sign in and connect to sync first. Offline saves retain the invitation settings. The creator can add existing Spacetime accounts as **Co-organizers**. Co-organizers can edit the event and create or revoke its invite link without joining the calendar. The creator retains control of organizer roles, calendar moves, and event deletion. Existing event details offer **Invite link & guests → Sync & get link** for copying the URL and checking guest responses. Connected external source calendars keep their source's invitation tools.
+
+Anyone can open a public link without Spacetime. Private visitors must type an exact invited contact before the event is shown. This is a contact-matching gate, not email/SMS ownership verification. Responses are **Going**, **Going with plus one**, **Maybe**, or **Not going**. Guests see other guests' display names and responses only after responding; invited emails and phone numbers remain organizer-only. Unanswered private contacts appear as pending guests without their email or phone number. Public guests can change their response using the same browser; private guests can reopen using their invited contact. Names are self-reported. No invitation emails or texts are sent automatically.
+
+After responding, **Add to Spacetime** links the event to the signed-in account without granting access to its calendar. Going, plus-one, and Maybe events follow the existing foreground sync and read-only CalDAV behavior; Not going removes the event from that calendar. Guests can instead subscribe using an event-specific iCalendar feed in Apple Calendar, Google Calendar (**Other calendars → From URL**, on a computer), Outlook (**Add calendar → Subscribe from web**), or Spacetime (**calendar drawer → Add calendar → Connect**). Feeds retain the event UID, recurrence, exceptions, and time zones and publish cancellation when the organizer deletes the event. Calendar providers control refresh timing. Downloading `.ics` creates a one-time copy. Feed links contain access credentials and should be kept private; they cannot read the guest list or change RSVPs.
+
+Changing Public/Private mode or syncing **Off** revokes the previous link and its feeds. Removing a private contact revokes that guest's page, feed, and linked Spacetime access. Event links share only the selected event; they do not change shared-calendar membership. Guest responses persist in the same private database as events. Guest lists are gated in the browser, JSON API, occurrence API, and CalDAV output, including detached recurrence exceptions.
+
 Accepted invitations appear as read-only `invited-*.ics` resources. RSVP actions happen in Spacetime. Invitations are available in-app and as Android alerts through Private Store; iTIP/iMIP email delivery and CalDAV scheduling inbox/outbox from RFC 6638 are not implemented. Each calendar has a distinct collection URL and UID namespace. Holiday dates are manually entered.
 
 ## Development and tests
@@ -181,7 +191,14 @@ For deployment, use HTTPS, omit demo seeding, keep database files private, and c
 - `POST /api/recurrence/preview?timezone=IANA` — draft entry; returns upcoming occurrences. Include `id` to preview an existing series while preserving imported calendar data.
 - `POST /api/events/{id}/exceptions` — `{version, recurrence_id, operation: "skip" | "complete", completed?}`.
 - `POST /api/events/{id}/completion` — `{version, completed}` for nonrepeating todos, including imported undated todos.
-- `GET /api/invitations`; `POST /api/events/{id}/respond` — `{status: "accepted" | "declined"}`.
+- `GET /api/invitations`; `POST /api/events/{id}/respond` — `{status: "accepted" | "accepted_plus_one" | "tentative" | "declined"}`.
+
+- `GET /api/events/{id}/invite-link` — link and guest list for the creator and co-organizers, or guest list only for an account that has responded; pending accounts cannot read the list.
+- `GET /invite/{token}` / `POST /invite/{token}` — account-free browser invitation, private contact matching, and CSRF-protected RSVP.
+- `POST /invite/{token}/spacetime` — connect an existing browser RSVP to the authenticated Spacetime account.
+- `GET /invite/{token}/calendar/{feed}.ics` — separate, guest-specific subscription credential; `?download=1` downloads a copy.
+
+The event-only `organizers` field holds up to 20 co-organizer usernames. The creator is always an organizer. Event-only link fields are `invite_visibility` (`""`, `"public"`, or `"private"`) and `invitees` (up to 100 contact strings). An explicit empty visibility disables link invitations. Updates from older clients that omit the field preserve link settings. The server manages `link_attendees`; clients cannot assign it. Public links allow up to 1,000 browser guests per event.
 
 Entry fields include `title`, `description`, `location`, `kind`, `start`, `end`, `due`, `all_day`, `timezone`, `rrule`, `rdates`, `exdates`, `completed`, `attendees`, and `version`. Times use RFC 3339; all-day ends are exclusive. Local authoring fields (`start_local`, `end_local`, `due_local`) use ISO dates or local date-times without offsets and take precedence over the corresponding timestamp. `timezone` resolves them. `until_date` is an inclusive local date converted to the RRULE's required UNTIL type; COUNT and UNTIL cannot be combined. RDATE/EXDATE API values accept calendar dates or ISO date-times. Unchanged imported PERIOD values are preserved.
 

@@ -29,6 +29,11 @@ type Session struct {
 	Gravitas *gravitasSession `json:",omitempty"`
 }
 type Event struct {
+	Organizers       []string          `json:"organizers,omitempty"`
+	InviteVisibility string            `json:"invite_visibility,omitempty"`
+	Invitees         []string          `json:"invitees,omitempty"`
+	LinkAttendees    map[string]string `json:"link_attendees,omitempty"`
+
 	ID          string            `json:"id"`
 	CalendarID  string            `json:"calendar_id,omitempty"`
 	Owner       string            `json:"owner"`
@@ -78,7 +83,7 @@ func openStore(file string) (*Store, error) {
 		return nil, err
 	}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, b := range []string{"users", "sessions", "events", "calendars", "remote_calendars", "gravitas_flows", "gravitas_identities", "native_handoffs", "notification_providers", "notification_outbox", "ios_notification_providers"} {
+		for _, b := range []string{"users", "sessions", "events", "calendars", "remote_calendars", "gravitas_flows", "gravitas_identities", "native_handoffs", "notification_providers", "notification_outbox", "ios_notification_providers", "event_links", "invite_links"} {
 			if _, err := tx.CreateBucketIfNotExists([]byte(b)); err != nil {
 				return err
 			}
@@ -127,6 +132,9 @@ func eventTx(tx *bolt.Tx, id string) (Event, error) {
 	return r.Event, err
 }
 func saveEvent(tx *bolt.Tx, e Event) error {
+	if err := syncEventLink(tx, &e); err != nil {
+		return err
+	}
 	if e.CalendarID == "" {
 		e.CalendarID = defaultCalendarID(e.Owner)
 	}

@@ -68,6 +68,8 @@ class EntryColours {
   String get statusLabel => switch (response) {
     'pending' => 'Invitation pending',
     'accepted' => 'Accepted',
+    'accepted_plus_one' => 'Going with plus one',
+    'tentative' => 'Maybe',
     'declined' => 'Declined',
     _ => '',
   };
