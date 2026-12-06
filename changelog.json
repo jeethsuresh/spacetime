@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
-  "version": "0.9.2",
-  "versionCode": 20,
+  "version": "0.9.3",
+  "versionCode": 21,
   "changes": [
-    "Choose any app tint with a colour picker or hex colour, saved on this device.",
-    "Pick custom colours for shared calendars and see matching event tints across calendar views.",
-    "Distinguish lighter pending invitations, richer accepted events, and grey declined events."
+    "Share public or private event links from personal and shared calendars, with browser RSVPs for Going, Going with plus one, Maybe, and Not going.",
+    "Private invite links require an invited Gravitas username, phone number, or email. Guests see the guest list only after responding.",
+    "Add events to Spacetime or subscribe in Apple, Google, Outlook, and other iCalendar clients for updates. Downloaded calendar copies do not update automatically.",
+    "Add co-organizers who can edit the event and manage its public or private invite link."
   ]
 }

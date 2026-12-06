@@ -202,7 +202,7 @@ func encodeEvent(e Event) (string, error) {
 		for name, status := range e.Attendees {
 			p := ical.NewProp(ical.PropAttendee)
 			p.Value = "urn:spacetime:user:" + name
-			p.Params.Set("PARTSTAT", map[string]string{"pending": "NEEDS-ACTION", "accepted": "ACCEPTED", "declined": "DECLINED"}[status])
+			p.Params.Set("PARTSTAT", map[string]string{"pending": "NEEDS-ACTION", "accepted": "ACCEPTED", "accepted_plus_one": "ACCEPTED", "tentative": "TENTATIVE", "declined": "DECLINED"}[status])
 			p.Params.Set("RSVP", "TRUE")
 			c.Props.Add(p)
 		}
@@ -588,7 +588,7 @@ func encodeRSVP(e Event) (string, error) {
 		for idx, p := range c.Props[ical.PropAttendee] {
 			name := strings.TrimPrefix(strings.TrimPrefix(p.Value, "urn:spacetime:user:"), "urn:daybook:user:")
 			if status := e.Attendees[name]; status != "" {
-				p.Params.Set("PARTSTAT", map[string]string{"pending": "NEEDS-ACTION", "accepted": "ACCEPTED", "declined": "DECLINED"}[status])
+				p.Params.Set("PARTSTAT", map[string]string{"pending": "NEEDS-ACTION", "accepted": "ACCEPTED", "accepted_plus_one": "ACCEPTED", "tentative": "TENTATIVE", "declined": "DECLINED"}[status])
 				c.Props[ical.PropAttendee][idx] = p
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,17 +87,72 @@ func calendarWritable(ctx context.Context, id string) bool {
 	return ok && !c.ReadOnly
 }
 func eventVisible(ctx context.Context, e Event) bool {
+	if isCoOrganizer(e, currentUser(ctx)) {
+		return true
+	}
 	if c, ok := accessFor(ctx).Calendars[eventCalendar(e)]; ok {
 		return c.Kind == "shared" || c.Owner == currentUser(ctx)
+	}
+	if status := e.LinkAttendees[currentUser(ctx)]; status != "" {
+		return calendarRSVP(status)
 	}
 	if accessFor(ctx).SharedIDs[eventCalendar(e)] {
 		return false
 	}
 	// Individual invitations remain in the recipient's personal collection.
-	return e.Attendees[currentUser(ctx)] == "accepted"
+	return calendarRSVP(e.Attendees[currentUser(ctx)])
 }
-func canMutateEvent(ctx context.Context, e Event) bool {
+func isCoOrganizer(e Event, user string) bool {
+	return e.Kind == "event" && user != "" && slices.Contains(e.Organizers, user)
+}
+
+func canManageEvent(ctx context.Context, e Event) bool {
 	return e.Owner == currentUser(ctx) && calendarWritable(ctx, eventCalendar(e))
+}
+
+func canMutateEvent(ctx context.Context, e Event) bool {
+	return canManageEvent(ctx, e) || isCoOrganizer(e, currentUser(ctx))
+}
+
+func updateEventOrganizers(tx *bolt.Tx, e *Event, previous Event, requested *[]string, actor string) error {
+	if previous.ID != "" && previous.Owner != actor {
+		if requested != nil && !slices.Equal(previous.Organizers, *requested) {
+			return statusError(403, "Only the creator can change the event organizers.")
+		}
+		if e.Kind != previous.Kind {
+			return statusError(403, "Only the creator can change the entry type.")
+		}
+		e.Organizers = previous.Organizers
+		return nil
+	}
+	if requested == nil {
+		if e.Kind == "event" {
+			e.Organizers = previous.Organizers
+		}
+		return nil
+	}
+	if len(*requested) > 20 {
+		return statusError(400, "Add up to 20 co-organizers per event.")
+	}
+	if e.Kind != "event" && len(*requested) != 0 {
+		return statusError(400, "Co-organizers can only be added to events.")
+	}
+	seen := make(map[string]bool)
+	for _, value := range *requested {
+		name := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(value)), "@")
+		if name == actor || seen[name] {
+			continue
+		}
+		if _, err := userTx(tx, name); err == errNotFound {
+			return statusError(400, "Co-organizer @"+name+" needs a Spacetime account on this server.")
+		} else if err != nil {
+			return err
+		}
+		seen[name] = true
+		e.Organizers = append(e.Organizers, name)
+	}
+	sort.Strings(e.Organizers)
+	return nil
 }
 
 func (a *App) calendarContext(next http.Handler) http.Handler {

@@ -92,6 +92,11 @@ func (a *App) occurrences(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	result := []occurrence{}
 	for _, e := range events {
+		e, err = eventForViewer(e, currentUser(r.Context()))
+		if err != nil {
+			serveError(w, err)
+			return
+		}
 		cal, err := ical.NewDecoder(strings.NewReader(e.Raw)).Decode()
 		if err != nil {
 			serveError(w, err)

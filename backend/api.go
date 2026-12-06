@@ -42,6 +42,9 @@ func serveError(w http.ResponseWriter, err error) {
 	}
 }
 func validateEvent(e *Event) error {
+	if err := validateLink(e); err != nil {
+		return err
+	}
 	if e.Kind == "birthday" {
 		if e.RRule == "" {
 			e.Yearly = true
@@ -148,7 +151,7 @@ func (a *App) listEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, e := range events {
 			if r.URL.Path == "/api/invitations" {
-				if !accessFor(r.Context()).SharedIDs[eventCalendar(e)] && e.Attendees[username] == "pending" {
+				if !accessFor(r.Context()).SharedIDs[eventCalendar(e)] && e.Attendees[username] == "pending" && !isCoOrganizer(e, username) {
 					result = append(result, e)
 				}
 			} else if eventVisible(r.Context(), e) {
@@ -164,6 +167,11 @@ func (a *App) listEvents(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(result, func(i, j int) bool { return result[i].Updated.After(result[j].Updated) })
 	projected := make([]map[string]any, 0, len(result))
 	for _, event := range result {
+		event, err = eventForViewer(event, username)
+		if err != nil {
+			serveError(w, err)
+			return
+		}
 		encoded, err := json.Marshal(event)
 		if err != nil {
 			serveError(w, err)
@@ -180,9 +188,21 @@ func (a *App) listEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, projected)
 }
 func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
-	var e Event
-	if !decode(w, r, &e) {
+	var body struct {
+		Event
+		Visibility *string   `json:"invite_visibility"`
+		Contacts   *[]string `json:"invitees"`
+		Organizers *[]string `json:"organizers"`
+	}
+	if !decode(w, r, &body) {
 		return
+	}
+	e := body.Event
+	if body.Visibility != nil {
+		e.InviteVisibility = *body.Visibility
+	}
+	if body.Contacts != nil {
+		e.Invitees = *body.Contacts
 	}
 	username := currentUser(r.Context())
 	creating := r.Method == "POST"
@@ -198,7 +218,7 @@ func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
 			e.CalendarID = eventCalendar(prior)
 		}
 	}
-	if !calendarWritable(r.Context(), e.CalendarID) {
+	if creating && !calendarWritable(r.Context(), e.CalendarID) {
 		fail(w, 403, "This calendar is read-only or no longer accessible.")
 		return
 	}
@@ -208,7 +228,8 @@ func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if accessFor(r.Context()).Calendars[e.CalendarID].Kind != "personal" && len(e.Attendees) > 0 {
+	kind := accessFor(r.Context()).Calendars[e.CalendarID].Kind
+	if ((kind == "shared" || kind == "source") && len(e.Attendees) > 0) || (kind == "source" && (e.InviteVisibility != "" || len(e.Invitees) > 0)) {
 		fail(w, 400, "Use group membership for shared calendars and the source's invitation tools for connected calendars.")
 		return
 	}
@@ -245,6 +266,9 @@ func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
 				return statusError(409, "This entry changed. Refresh before editing it again.")
 			}
 			if old.CalendarID != e.CalendarID {
+				if !canManageEvent(r.Context(), old) || !calendarWritable(r.Context(), e.CalendarID) {
+					return statusError(403, "Only the creator can move this event to another writable calendar.")
+				}
 				if accessFor(r.Context()).Calendars[old.CalendarID].Kind == "source" || accessFor(r.Context()).Calendars[e.CalendarID].Kind == "source" {
 					return statusError(409, "Copy this entry to the destination calendar, then remove the original.")
 				}
@@ -260,6 +284,12 @@ func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
 			}
 			e.ID, e.Resource, e.Version = old.ID, old.Resource, old.Version+1
 			e.Raw, e.UID = old.Raw, old.UID
+			if e.Kind == "event" && body.Visibility == nil {
+				e.InviteVisibility = old.InviteVisibility
+			}
+			if e.InviteVisibility == "private" && body.Contacts == nil {
+				e.Invitees = old.Invitees
+			}
 		} else {
 			e.ID = randomID()
 			e.Resource = e.ID + ".ics"
@@ -279,10 +309,27 @@ func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		e.LinkAttendees = old.LinkAttendees
+		storedCalendar, calendarErr := calendarTx(tx, e.CalendarID)
+		if calendarErr != nil {
+			return calendarErr
+		}
+		if storedCalendar.Kind != "personal" && len(e.Attendees) > 0 {
+			return statusError(400, "Use link invitations for shared events.")
+		}
+		if storedCalendar.Kind == "source" && body.Organizers != nil && len(*body.Organizers) != 0 {
+			return statusError(400, "Use the connected calendar's organizer tools.")
+		}
+		if err := updateEventOrganizers(tx, &e, old, body.Organizers, username); err != nil {
+			return err
+		}
 		if err := validateEvent(&e); err != nil {
 			return err
 		}
 		e.Owner, e.Updated, e.Imported = username, time.Now().UTC(), old.Imported
+		if !creating {
+			e.Owner = old.Owner
+		}
 		if e.UID == "" {
 			if e.Raw != "" {
 				cal, err := ical.NewDecoder(strings.NewReader(e.Raw)).Decode()
@@ -297,7 +344,7 @@ func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
 		attendees := map[string]string{}
 		for name := range e.Attendees {
 			name = strings.ToLower(strings.TrimSpace(name))
-			if name == username || name == "" {
+			if name == e.Owner || name == "" {
 				continue
 			}
 			if _, err := userTx(tx, name); err != nil {
@@ -310,12 +357,20 @@ func (a *App) putEvent(w http.ResponseWriter, r *http.Request) {
 			attendees[name] = status
 		}
 		e.Attendees = attendees
+		if !creating && old.Owner != username && body.Event.Attendees == nil {
+			e.Attendees = old.Attendees
+		}
 		var err error
 		e.Raw, err = encodeEvent(e)
 		if err != nil {
 			return err
 		}
-		return saveCalendarEvent(r.Context(), tx, &e)
+		if err := saveCalendarEvent(r.Context(), tx, &e); err != nil {
+			return err
+		}
+		// The save transaction may have revoked linked participation.
+		e, err = eventTx(tx, e.ID)
+		return err
 	})
 	if err != nil {
 		serveError(w, err)
@@ -337,8 +392,8 @@ func (a *App) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if !canMutateEvent(r.Context(), e) {
-			return statusError(403, "Only the organizer can delete this entry.")
+		if !canManageEvent(r.Context(), e) {
+			return statusError(403, "Only the creator can delete this entry.")
 		}
 		if r.Header.Get("If-Match") != fmt.Sprintf(`"%d"`, e.Version) {
 			return statusError(409, "This entry changed. Refresh before deleting it.")
@@ -356,8 +411,8 @@ func (a *App) respond(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if body.Status != "accepted" && body.Status != "declined" {
-		fail(w, 400, "Choose accepted or declined.")
+	if !validRSVP(body.Status) {
+		fail(w, 400, "Choose going, going with plus one, maybe, or not going.")
 		return
 	}
 	err := a.store.db.Update(func(tx *bolt.Tx) error {
@@ -366,10 +421,23 @@ func (a *App) respond(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		name := currentUser(r.Context())
-		if e.Attendees[name] == "" {
+		if e.LinkAttendees[name] != "" {
+			var link eventLink
+			if err := getJSON(tx, "event_links", e.ID, &link); err != nil {
+				return err
+			}
+			for key, g := range link.Guests {
+				if g.Account == name {
+					g.Status = body.Status
+					link.Guests[key] = g
+				}
+			}
+			return saveGuestResponse(tx, e, link, name, body.Status)
+		} else if e.Attendees[name] != "" {
+			e.Attendees[name] = body.Status
+		} else {
 			return statusError(404, "Invitation not found.")
 		}
-		e.Attendees[name] = body.Status
 		e.Version++
 		e.Updated = time.Now().UTC()
 		e.Raw, err = encodeRSVP(e)

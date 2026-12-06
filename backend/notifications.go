@@ -131,14 +131,22 @@ func queueEventNotifications(tx *bolt.Tx, old, e Event) error {
 		return nil
 	}
 	recipients := map[string]string{}
-	for name, status := range e.Attendees {
-		if status != "pending" && status != "accepted" {
+	prior := allAttendees(old)
+	for name, status := range allAttendees(e) {
+		if status != "pending" && !calendarRSVP(status) {
 			continue
 		}
-		if old.Attendees[name] == "" {
+		if prior[name] == "" {
 			recipients[name] = "event.invited"
 		} else if old.ID != "" {
 			recipients[name] = "event.updated"
+		}
+	}
+	for _, organizer := range e.Organizers {
+		if isCoOrganizer(old, organizer) {
+			recipients[organizer] = "event.updated"
+		} else {
+			recipients[organizer] = "event.invited"
 		}
 	}
 	if old.ID != "" {

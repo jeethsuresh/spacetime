@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spacetime invitation</title>
+  <style>
+    body { font: 16px system-ui; background: #f4f6f3; color: #203c30; margin: 0; padding: 24px; }
+    main { max-width: 640px; margin: auto; padding: 28px; background: white; border-radius: 18px; }
+    h1 { line-height: 1.2; }
+    label { display: block; margin: 16px 0; }
+    input, select, button {
+      font: inherit; padding: 12px; border: 1px solid #aab8ae; border-radius: 8px;
+      max-width: 100%; box-sizing: border-box;
+    }
+    input, select { width: 100%; }
+    button { background: #244f3f; color: white; cursor: pointer; }
+    a { color: #244f3f; }
+    nav { display: flex; gap: 18px; flex-wrap: wrap; }
+    li { margin: 10px 0; }
+    .notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .feed { font-size: 12px; }
+    small { line-height: 1.5; display: block; }
+    [role="alert"] { color: #8d2727; }
+  </style>
+</head>
+<body>
+<main>
+  <small>Spacetime invitation</small>
+  {{if .Unlocked}}
+    <h1>{{.Event.Title}}</h1>
+    <p>{{.Schedule}}</p>
+    {{if .Repeats}}<p>This invitation covers the entire repeating event.</p>{{end}}
+    {{if .Event.Location}}<p>{{.Event.Location}}</p>{{end}}
+    {{if .Event.Description}}<p class="notes">{{.Event.Description}}</p>{{end}}
+  {{else}}
+    <h1>You’re invited</h1>
+    <p>Enter the contact the organizer invited to open this private invitation.</p>
+  {{end}}
+  {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+  <form method="post" action="/invite/{{.Token}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if .Unlocked}}
+      <label>Your name
+        <input name="name" value="{{.Name}}" required maxlength="80" autocomplete="name">
+      </label>
+      <label>Your response
+        <select name="status">
+          <option value="accepted" {{if eq .Status "accepted"}}selected{{end}}>Going</option>
+          <option value="accepted_plus_one" {{if eq .Status "accepted_plus_one"}}selected{{end}}>Going with plus one</option>
+          <option value="tentative" {{if eq .Status "tentative"}}selected{{end}}>Maybe</option>
+          <option value="declined" {{if eq .Status "declined"}}selected{{end}}>Not going</option>
+        </select>
+      </label>
+      <button name="action" value="respond">Save response</button>
+      <p><small>Guests who RSVP can see your name and response. Return in this browser to change your response.</small></p>
+    {{else}}
+      <label>Gravitas username, phone number, or email
+        <input name="identity" required maxlength="254" autocomplete="username">
+      </label>
+      <button name="action" value="unlock">Open invitation</button>
+    {{end}}
+  </form>
+  {{if .Responded}}
+    <h2>Add to your calendar</h2>
+    <nav aria-label="Calendar options">
+      <a href="{{.Webcal}}">Apple / iCal subscription</a>
+      <a href="{{.Google}}" target="_blank" rel="noreferrer">Google Calendar subscription</a>
+      <a href="{{.Outlook}}" target="_blank" rel="noreferrer">Outlook Calendar</a>
+      <a href="{{.Feed}}?download=1">Download .ics</a>
+    </nav>
+    <p>For automatic updates, use this address under <b>Other calendars → From URL</b> in Google Calendar,
+      <b>Add calendar → Subscribe from web</b> in Outlook, or <b>Add calendar → Connect</b> in Spacetime.</p>
+    <input class="feed" aria-label="Calendar subscription address" readonly value="{{.Feed}}">
+    <p><small>Subscriptions refresh on your provider’s schedule. Downloaded copies stay as they were when you added them.
+      Keep the subscription address private because it grants access to the event.</small></p>
+    {{if .Linked}}
+      <p>Your RSVP is connected to Spacetime.</p>
+    {{else}}
+      <form method="post" action="/invite/{{.Token}}/spacetime">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <p>If you use Spacetime, <a href="/" target="_blank" rel="noreferrer">sign in</a>,
+          then return here to add the event to your account.</p>
+        <button>Add to Spacetime</button>
+      </form>
+    {{end}}
+    <h2>Guest list</h2>
+    <ul>
+      {{range .Roster}}<li>{{.Name}} · {{.Status}}</li>{{end}}
+    </ul>
+  {{else}}
+    <p>The guest list and calendar options are available after you RSVP.</p>
+  {{end}}
+</main>
+</body>
+</html>
