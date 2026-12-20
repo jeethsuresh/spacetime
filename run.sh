@@ -7,7 +7,9 @@ if [[ "${1:-}" != "" && "${1:-}" != "--demo" ]]; then
 fi
 command -v go >/dev/null || { echo 'Go 1.25 or newer is required.'; exit 1; }
 command -v flutter >/dev/null || { echo 'Flutter 3.32 or newer is required.'; exit 1; }
-(cd frontend && flutter pub get && flutter build web --release --no-pub --no-web-resources-cdn)
+(cd frontend && flutter pub get && flutter build web --release --no-pub --no-web-resources-cdn \
+  --dart-define=APP_VERSION="$(awk -F'[ +]' '/^version:/ {print $2}' pubspec.yaml)" \
+  --dart-define=RELEASE_DATE="$(date -u +%F)")
 cd backend
 go build -o spacetime .
 if [[ "${1:-}" == "--demo" ]]; then

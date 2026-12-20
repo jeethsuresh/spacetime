@@ -27,7 +27,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium \
 RUN CHROME_EXECUTABLE=/usr/bin/chromium flutter test --no-pub --platform chrome test/gravitas_onboarding_test.dart
 
 FROM flutter-sdk AS frontend-build
-RUN flutter build web --release --no-pub --no-web-resources-cdn
+RUN flutter build web --release --no-pub --no-web-resources-cdn \
+    --dart-define=APP_VERSION="$(awk -F'[ +]' '/^version:/ {print $2}' pubspec.yaml)" \
+    --dart-define=RELEASE_DATE="$(date -u +%F)"
 
 FROM golang:1.27.3-bookworm AS backend-source
 WORKDIR /src/backend

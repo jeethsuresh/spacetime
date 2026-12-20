@@ -23,6 +23,7 @@ import 'app_colours.dart';
 import 'event_link_panel.dart';
 import 'colour_picker.dart';
 import 'entry_colours.dart';
+import 'release_details.dart';
 
 const forest = Color(0xFF244F3F);
 const ink = Color(0xFF263C34);
@@ -2767,6 +2768,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       label: const Text('Copy calendar URL'),
                     ),
                   ]),
+                settingSection('Version', [const ReleaseDetails()]),
               ],
             ),
           ),
