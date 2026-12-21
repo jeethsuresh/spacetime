@@ -1,11 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "0.9.3",
-  "versionCode": 21,
+  "version": "0.9.4",
+  "versionCode": 22,
   "changes": [
-    "Share public or private event links from personal and shared calendars, with browser RSVPs for Going, Going with plus one, Maybe, and Not going.",
-    "Private invite links require an invited Gravitas username, phone number, or email. Guests see the guest list only after responding.",
-    "Add events to Spacetime or subscribe in Apple, Google, Outlook, and other iCalendar clients for updates. Downloaded calendar copies do not update automatically.",
-    "Add co-organizers who can edit the event and manage its public or private invite link."
+    "See the app version and release date in Settings."
   ]
 }

@@ -70,7 +70,9 @@ jobs:
       - name: Prepare iOS before loading signing credentials
         run: |
           flutter --no-version-check pub get --enforce-lockfile
-          flutter --no-version-check build ios --config-only --release --no-codesign --no-pub --build-number "$BUILD_NUMBER"
+          flutter --no-version-check build ios --config-only --release --no-codesign --no-pub --build-number "$BUILD_NUMBER" \
+            --dart-define=APP_VERSION="$(awk -F'[ +]' '/^version:/ {print $2}' pubspec.yaml)" \
+            --dart-define=RELEASE_DATE="$(date -u +%F)"
           cd ios
           pod install --deployment
       - name: Archive, sign and verify the app and widget
