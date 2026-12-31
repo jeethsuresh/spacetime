@@ -942,54 +942,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> edit({
-    Entry? entry,
-    String? kind,
-    DateTime? at,
-    Offset? origin,
-  }) async {
-    final size = MediaQuery.sizeOf(context);
-    final alignment =
-        origin == null
-            ? Alignment.center
-            : Alignment(
-              (origin.dx / size.width * 2 - 1).clamp(-1.0, 1.0),
-              (origin.dy / size.height * 2 - 1).clamp(-1.0, 1.0),
-            );
-    await showGeneralDialog<void>(
+  Future<void> edit({Entry? entry, DateTime? at}) async {
+    await showDialog<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black54,
-      transitionDuration:
-          MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 220),
-      transitionBuilder: (context, animation, secondary, child) {
-        if (MediaQuery.disableAnimationsOf(context)) return child;
-        final eased = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        );
-        return FadeTransition(
-          opacity: eased,
-          child: ScaleTransition(
-            alignment: alignment,
-            scale: Tween<double>(begin: .94, end: 1).animate(eased),
-            child: child,
-          ),
-        );
-      },
-      pageBuilder:
-          (context, animation, secondary) => SafeArea(
-            child: EntryEditor(
-              state: state,
-              date: at ?? selected,
-              initialTime: at,
-              entry: entry?.series,
-              initialKind: kind ?? 'event',
-              onSaved: savedFeedback,
-            ),
+      useSafeArea: false,
+      builder:
+          (_) => EntryEditor(
+            state: state,
+            date: at ?? selected,
+            initialTime: at,
+            entry: entry?.series,
+            onSaved: savedFeedback,
           ),
     );
   }
@@ -2143,7 +2106,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     onSelect: (d) => select(d),
     onOpenDay: (d) => select(d, mode: 'Daily'),
     onCreate: (d) => edit(at: d),
-    onCreateAt: (d, point) => edit(at: d, origin: point),
     feedbackEntry: feedbackEntry,
     feedbackRecurrence: feedbackRecurrence,
     feedbackSignal: feedbackSignal,
@@ -2162,7 +2124,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     onSelect: (d) => select(d),
     onOpenDay: (d) => select(d, mode: 'Daily'),
     onCreate: (d) => edit(at: d),
-    onCreateAt: (d, point) => edit(at: d, origin: point),
     feedbackEntry: feedbackEntry,
     feedbackRecurrence: feedbackRecurrence,
     feedbackSignal: feedbackSignal,

@@ -27,8 +27,16 @@ class EntryEditor extends StatefulWidget {
   State<EntryEditor> createState() => _EntryEditorState();
 }
 
-class _EntryEditorState extends State<EntryEditor> {
-  final formKey = GlobalKey<FormState>();
+class _EntryEditorState extends State<EntryEditor>
+    with SingleTickerProviderStateMixin {
+  final detailsForm = GlobalKey<FormState>();
+  final scheduleForm = GlobalKey<FormState>();
+  final recurrenceSection = ExpansibleController();
+  final linksSection = ExpansibleController();
+  late final tabs = TabController(
+    length: _EditorTab.values.length,
+    vsync: this,
+  );
   late final title = TextEditingController(text: widget.entry?.title ?? '');
   late final location = TextEditingController(
     text: widget.entry?.location ?? '',
@@ -133,9 +141,11 @@ class _EntryEditorState extends State<EntryEditor> {
   List<Map<String, dynamic>> preview = [];
   bool get special => kind == 'occasion';
   bool get repeating => repeat.preset != 'none';
+  bool get hasInvitationLinks => kind == 'event' && calendar.kind != 'source';
   @override
   void initState() {
     super.initState();
+    tabs.addListener(refreshTab);
     if (widget.entry == null && widget.initialTime != null && !allDay) {
       start = widget.initialTime!;
       end = start.add(const Duration(hours: 1));
@@ -154,6 +164,9 @@ class _EntryEditorState extends State<EntryEditor> {
 
   @override
   void dispose() {
+    tabs.dispose();
+    recurrenceSection.dispose();
+    linksSection.dispose();
     for (final c in [
       title,
       location,
@@ -167,6 +180,8 @@ class _EntryEditorState extends State<EntryEditor> {
     }
     super.dispose();
   }
+
+  void refreshTab() => setState(() {});
 
   void changed() {
     setState(() {
@@ -297,15 +312,26 @@ class _EntryEditorState extends State<EntryEditor> {
   }
 
   bool validate() {
-    if (!formKey.currentState!.validate()) return false;
+    if (!detailsForm.currentState!.validate()) {
+      tabs.animateTo(_EditorTab.details.index);
+      return false;
+    }
+    if (!scheduleForm.currentState!.validate()) {
+      tabs.animateTo(_EditorTab.schedule.index);
+      recurrenceSection.expand();
+      return false;
+    }
     if (repeat.preset == 'weekly' && repeat.days.isEmpty) {
+      tabs.animateTo(_EditorTab.schedule.index);
+      recurrenceSection.expand();
       setState(() => error = 'Select at least one weekday.');
       return false;
     }
-    if (kind == 'event' &&
-        calendar.kind != 'source' &&
+    if (hasInvitationLinks &&
         inviteVisibility == 'private' &&
         invitedContacts.text.trim().isEmpty) {
+      tabs.animateTo(_EditorTab.guests.index);
+      linksSection.expand();
       setState(
         () => error = 'Add at least one invited contact for a private link.',
       );
@@ -314,6 +340,7 @@ class _EntryEditorState extends State<EntryEditor> {
     alignSchedule();
     if (kind != 'todo' &&
         (allDay ? day(end).isBefore(day(start)) : !end.isAfter(start))) {
+      tabs.animateTo(_EditorTab.schedule.index);
       setState(() => error = 'Choose an end after the start.');
       return false;
     }
@@ -435,526 +462,624 @@ class _EntryEditorState extends State<EntryEditor> {
       ],
     ),
   );
+
+  static const formWidth = 672.0;
+
   @override
-  Widget build(BuildContext context) => Dialog(
-    insetPadding: const EdgeInsets.all(10),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 680),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.all(
-          MediaQuery.sizeOf(context).width < 600 ? 12 : 18,
+  Widget build(BuildContext context) {
+    final colours = AppColours.of(context);
+    return PopScope(
+      canPop: !saving,
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: colours.scheme.surface,
+          leading: IconButton(
+            tooltip: 'Close editor',
+            onPressed: saving ? null : () => Navigator.pop(context),
+            icon: const Icon(Icons.close),
+          ),
+          title: Text(widget.entry == null ? 'New $kind' : 'Edit $kind'),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(49),
+            child: Column(
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: formWidth),
+                  child: TabBar(
+                    controller: tabs,
+                    tabs: [
+                      for (final tab in _EditorTab.values) Tab(text: tab.label),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: colours.line),
+              ],
+            ),
+          ),
         ),
-        child: Form(
-          key: formKey,
+        body: SafeArea(
+          top: false,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.entry == null ? 'New entry' : 'Edit entry',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: -.8,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close editor',
-                    onPressed: saving ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, size: 20),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('entry-calendar'),
-                value: calendarId,
-                decoration: const InputDecoration(labelText: 'Calendar'),
-                items: [
-                  for (final c in widget.state.calendars.where(
-                    (c) =>
-                        (c.id == calendarId || widget.state.canCreateIn(c)) &&
-                        (widget.entry == null ||
-                            c.kind != 'source' ||
-                            c.id == widget.entry!.calendarId),
-                  ))
-                    DropdownMenuItem(
-                      value: c.id,
-                      enabled: widget.state.canCreateIn(c),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: collectionColor(c),
-                              shape: BoxShape.circle,
+              Expanded(
+                child: IndexedStack(
+                  index: tabs.index,
+                  sizing: StackFit.expand,
+                  children: [
+                    for (final tab in _EditorTab.values)
+                      ExcludeFocus(
+                        excluding: tab.index != tabs.index,
+                        child: SingleChildScrollView(
+                          primary: false,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: formWidth,
+                              ),
+                              child: switch (tab) {
+                                _EditorTab.details => details(),
+                                _EditorTab.schedule => schedule(),
+                                _EditorTab.guests => guests(),
+                              },
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(c.name),
-                        ],
-                      ),
-                    ),
-                ],
-                onChanged:
-                    saving ||
-                            coOrganizer ||
-                            (widget.entry != null &&
-                                widget.state.calendarFor(widget.entry!).kind ==
-                                    'source')
-                        ? null
-                        : (v) => setState(() => calendarId = v!),
-              ),
-              Wrap(
-                spacing: 7,
-                runSpacing: 7,
-                children: [
-                  for (final k in kinds)
-                    ChoiceChip(
-                      label: Text(
-                        {
-                          'event': 'Event',
-                          'todo': 'Todo',
-                          'occasion': 'Occasion',
-                        }[k]!,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      selected: kind == k,
-                      onSelected:
-                          saving || coOrganizer
-                              ? null
-                              : (_) {
-                                setState(() {
-                                  if (kind == k) return;
-                                  kind = k;
-                                  if (special) {
-                                    allDay = true;
-                                    start = day(start);
-                                    end = day(end);
-                                    due = day(due);
-                                    location.clear();
-                                    people.clear();
-                                  }
-                                  if (kind == 'occasion') {
-                                    repeat = RepeatDraft.from(
-                                      'FREQ=YEARLY',
-                                      start,
-                                    );
-                                  }
-                                  preview = [];
-                                  error = null;
-                                });
-                              },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: title,
-                autofocus: widget.entry == null,
-                maxLength: 200,
-                decoration: InputDecoration(
-                  labelText: 'Title',
-                  counterText: '',
-                ),
-                validator:
-                    (v) =>
-                        v == null || v.trim().isEmpty ? 'Add a title.' : null,
-              ),
-              if (!special)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    kind == 'todo' ? 'Use dates without times' : 'All day',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  value: allDay,
-                  onChanged:
-                      saving
-                          ? null
-                          : (v) {
-                            setState(() {
-                              allDay = v;
-                              if (!allDay) {
-                                start = DateTime(
-                                  start.year,
-                                  start.month,
-                                  start.day,
-                                  9,
-                                );
-                                end = DateTime(
-                                  end.year,
-                                  end.month,
-                                  end.day,
-                                  10,
-                                );
-                                due = DateTime(
-                                  due.year,
-                                  due.month,
-                                  due.day,
-                                  17,
-                                );
-                              }
-                              if (allDay) {
-                                start = day(start);
-                                end = day(end);
-                                due = day(due);
-                              }
-                              alignSchedule();
-                              preview = [];
-                            });
-                          },
-                ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  if (kind != 'todo' || repeating)
-                    dateButton('START', start, (d) {
-                      final shift = wall(d).difference(wall(start));
-                      start = d;
-                      end = fromWall(wall(end).add(shift));
-                      due = fromWall(wall(due).add(shift));
-                    }),
-                  if (kind != 'todo')
-                    dateButton(
-                      allDay ? 'LAST DAY' : 'END',
-                      end,
-                      (d) => end = d,
-                    ),
-                  if (kind == 'todo') dateButton('DUE', due, (d) => due = d),
-                ],
-              ),
-              if (!allDay) ...[
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: timezone,
-                  decoration: const InputDecoration(
-                    labelText: 'Time zone',
-                    hintText: 'America/Toronto',
-                    helperText:
-                        'Keeps the same local hour through daylight saving changes',
-                  ),
-                  onChanged: (_) => changed(),
-                ),
-              ],
-              const SizedBox(height: 10),
-              RepeatEditor(
-                draft: repeat,
-                start: start,
-                disabled: saving,
-                onChanged: () {
-                  setState(() {
-                    alignSchedule();
-                    preview = [];
-                    error = null;
-                  });
-                },
-              ),
-              if (repeating || extra.isNotEmpty || skipped.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final group in [
-                      ('Extra dates', extra),
-                      ('Skipped dates', skipped),
-                    ])
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  group.$1,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => addDate(group.$2),
-                                icon: const Icon(Icons.add, size: 14),
-                                label: const Text('Add date'),
-                              ),
-                            ],
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final value in group.$2)
-                                InputChip(
-                                  label: Text(
-                                    value,
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
-                                  onDeleted: () {
-                                    setState(() {
-                                      group.$2.remove(value);
-                                      preview = [];
-                                    });
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
                   ],
                 ),
-                OutlinedButton.icon(
-                  onPressed: saving || previewing ? null : previewSchedule,
-                  icon: const Icon(Icons.event_repeat, size: 17),
-                  label: Text(
-                    previewing ? 'Checking dates…' : 'Preview upcoming dates',
-                  ),
+              ),
+              Container(
+                decoration: BoxDecoration(
+                  color: colours.scheme.surface,
+                  border: Border(top: BorderSide(color: colours.line)),
                 ),
-                if (preview.isNotEmpty)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 12),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColours.of(context).paper,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: formWidth),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          'UPCOMING',
-                          style: TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 1.2,
-                            color: Color(0xFF788279),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 14,
-                          runSpacing: 2,
-                          children: [
-                            for (final item in preview)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                child: Text(
-                                  _previewLabel(item),
-                                  style: const TextStyle(fontSize: 12),
-                                ),
+                        if (error case final message?)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                message,
+                                style: TextStyle(color: colours.scheme.error),
                               ),
+                            ),
+                          ),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.end,
+                          children: [
+                            if (hasInvitationLinks &&
+                                inviteVisibility.isNotEmpty)
+                              OutlinedButton.icon(
+                                onPressed:
+                                    saving ? null : () => save(share: true),
+                                icon: const Icon(Icons.link),
+                                label: const Text('Save & get invite link'),
+                              ),
+                            TextButton(
+                              onPressed:
+                                  saving ? null : () => Navigator.pop(context),
+                              child: const Text('Cancel'),
+                            ),
+                            ElasticInteraction(
+                              enabled: !saving,
+                              builder:
+                                  (context, pose) => FilledButton.icon(
+                                    onPressed: saving ? null : () => save(),
+                                    icon: pose.deform(
+                                      Icon(
+                                        saving
+                                            ? Icons.hourglass_top
+                                            : Icons.check,
+                                      ),
+                                    ),
+                                    label: Text(
+                                      saving
+                                          ? 'Saving…'
+                                          : widget.entry == null
+                                          ? 'Create entry'
+                                          : 'Save series',
+                                    ),
+                                  ),
+                            ),
                           ],
                         ),
                       ],
                     ),
                   ),
-              ],
-              const SizedBox(height: 10),
-              const SizedBox(height: 12),
-              const Text(
-                'Remind me',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (final option
-                      in <int?, String>{
-                        null: 'None',
-                        0: allDay ? 'On the day · 9 AM' : 'At the time',
-                        5: '5 min',
-                        15: '15 min',
-                        30: '30 min',
-                        60: '1 hour',
-                        1440: '1 day',
-                      }.entries)
-                    ChoiceChip(
-                      key: ValueKey('reminder-${option.key}'),
-                      label: Text(
-                        option.value,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      selected: reminderMinutes == option.key,
-                      showCheckmark: false,
-                      onSelected:
-                          saving
-                              ? null
-                              : (_) =>
-                                  setState(() => reminderMinutes = option.key),
-                    ),
-                ],
-              ),
-              if (reminderMinutes != null && !widget.state.notificationsEnabled)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: TextButton(
-                    onPressed: () async {
-                      try {
-                        await widget.state.savePreferences(notifications: true);
-                        if (mounted) setState(() {});
-                      } catch (e) {
-                        if (mounted) setState(() => error = e.toString());
-                      }
-                    },
-                    child: const Text('Enable local notifications in Settings'),
-                  ),
                 ),
-              if (!special) ...[
-                if (kind == 'event') ...[
-                  TextFormField(
-                    controller: location,
-                    maxLength: 500,
-                    decoration: const InputDecoration(
-                      labelText: 'Location (optional)',
-                      prefixIcon: Icon(Icons.place_outlined, size: 19),
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (calendar.kind == 'personal' && !coOrganizer)
-                  TextFormField(
-                    controller: people,
-                    decoration: const InputDecoration(
-                      labelText: 'Invite people (optional)',
-                      helperText: 'Usernames · invites are sent when you sync.',
-                      hintText: 'jamie, sam',
-                      prefixIcon: Icon(Icons.people_outline, size: 19),
-                    ),
-                  ),
-                const SizedBox(height: 10),
-              ],
-              if (kind == 'event' && calendar.kind != 'source' && !coOrganizer)
-                TextFormField(
-                  controller: organizers,
-                  maxLength: 3000,
-                  decoration: const InputDecoration(
-                    labelText: 'Co-organizers (optional)',
-                    helperText:
-                        'Comma-separated Spacetime usernames. Co-organizers can edit and share this event.',
-                  ),
-                ),
-              if (kind == 'event' && calendar.kind != 'source') ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Link invitations',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final option
-                        in {
-                          '': 'Off',
-                          'public': 'Public',
-                          'private': 'Private',
-                        }.entries)
-                      ChoiceChip(
-                        label: Text(option.value),
-                        selected: inviteVisibility == option.key,
-                        onSelected:
-                            saving
-                                ? null
-                                : (_) => setState(
-                                  () => inviteVisibility = option.key,
-                                ),
-                      ),
-                  ],
-                ),
-                if (inviteVisibility.isNotEmpty)
-                  Text(
-                    inviteVisibility == 'public'
-                        ? 'Anyone with the link can RSVP without an account.'
-                        : 'Guests must enter an invited contact to open the link.',
-                  ),
-                if (inviteVisibility == 'private')
-                  TextFormField(
-                    controller: invitedContacts,
-                    maxLength: 10000,
-                    decoration: const InputDecoration(
-                      labelText: 'Invited contacts',
-                      hintText: 'jamie, +1 416 555 0100, sam@example.com',
-                      helperText:
-                          'Separate usernames, phones with country code, or emails with commas.',
-                    ),
-                  ),
-                if (inviteVisibility.isNotEmpty)
-                  const Text(
-                    'Guests see the guest list after responding. Sign in and sync to share. Changing privacy or turning links off revokes previous links.',
-                  ),
-              ],
-              TextFormField(
-                controller: notes,
-                minLines: 1,
-                maxLines: 5,
-                maxLength: 10000,
-                decoration: const InputDecoration(
-                  labelText: 'A few notes (optional)',
-                  alignLabelWithHint: true,
-                  counterText: '',
-                ),
-              ),
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(
-                    error!,
-                    style: const TextStyle(
-                      color: Color(0xFFB34343),
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 26),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                alignment: WrapAlignment.end,
-                children: [
-                  if (kind == 'event' &&
-                      calendar.kind != 'source' &&
-                      inviteVisibility.isNotEmpty)
-                    OutlinedButton.icon(
-                      onPressed: saving ? null : () => save(share: true),
-                      icon: const Icon(Icons.link),
-                      label: const Text('Save & get invite link'),
-                    ),
-                  TextButton(
-                    onPressed: saving ? null : () => Navigator.pop(context),
-                    child: const Text('Cancel'),
-                  ),
-                  ElasticInteraction(
-                    enabled: !saving,
-                    builder:
-                        (context, pose) => FilledButton.icon(
-                          onPressed: saving ? null : () => save(),
-                          icon: pose.deform(
-                            Icon(saving ? Icons.hourglass_top : Icons.check),
-                          ),
-                          label: Text(
-                            saving
-                                ? 'Saving…'
-                                : widget.entry == null
-                                ? 'Create entry'
-                                : 'Save series',
-                          ),
-                        ),
-                  ),
-                ],
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget details() => Form(
+    key: detailsForm,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          controller: title,
+          autofocus:
+              widget.entry == null && MediaQuery.sizeOf(context).width >= 600,
+          maxLength: 200,
+          decoration: const InputDecoration(
+            labelText: 'Title',
+            counterText: '',
+          ),
+          validator:
+              (v) => v == null || v.trim().isEmpty ? 'Add a title.' : null,
+        ),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('entry-calendar'),
+          value: calendarId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Calendar'),
+          items: [
+            for (final c in widget.state.calendars.where(
+              (c) =>
+                  (c.id == calendarId || widget.state.canCreateIn(c)) &&
+                  (widget.entry == null ||
+                      c.kind != 'source' ||
+                      c.id == widget.entry!.calendarId),
+            ))
+              DropdownMenuItem(
+                value: c.id,
+                enabled: widget.state.canCreateIn(c),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: collectionColor(c),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(c.name, overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          onChanged:
+              saving ||
+                      coOrganizer ||
+                      (widget.entry != null &&
+                          widget.state.calendarFor(widget.entry!).kind ==
+                              'source')
+                  ? null
+                  : (v) => setState(() => calendarId = v!),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          children: [
+            for (final k in kinds)
+              ChoiceChip(
+                label: Text(
+                  {
+                    'event': 'Event',
+                    'todo': 'Todo',
+                    'occasion': 'Occasion',
+                  }[k]!,
+                  style: const TextStyle(fontSize: 12),
+                ),
+                selected: kind == k,
+                onSelected:
+                    saving || coOrganizer
+                        ? null
+                        : (_) {
+                          setState(() {
+                            if (kind == k) return;
+                            kind = k;
+                            if (special) {
+                              allDay = true;
+                              start = day(start);
+                              end = day(end);
+                              due = day(due);
+                              location.clear();
+                              people.clear();
+                            }
+                            if (kind == 'occasion') {
+                              repeat = RepeatDraft.from('FREQ=YEARLY', start);
+                            }
+                            preview = [];
+                            error = null;
+                          });
+                        },
+              ),
+          ],
+        ),
+        if (kind == 'event') ...[
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: location,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Location (optional)',
+              prefixIcon: Icon(Icons.place_outlined, size: 19),
+              counterText: '',
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        _EditorSection(
+          title: 'Notes',
+          icon: Icons.notes,
+          initiallyExpanded: notes.text.isNotEmpty,
+          children: [
+            TextFormField(
+              controller: notes,
+              minLines: 1,
+              maxLines: 5,
+              maxLength: 10000,
+              decoration: const InputDecoration(
+                labelText: 'A few notes (optional)',
+                alignLabelWithHint: true,
+                counterText: '',
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
+  );
+
+  Widget schedule() => Form(
+    key: scheduleForm,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!special)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              kind == 'todo' ? 'Use dates without times' : 'All day',
+              style: const TextStyle(fontSize: 13),
+            ),
+            value: allDay,
+            onChanged:
+                saving
+                    ? null
+                    : (v) {
+                      setState(() {
+                        allDay = v;
+                        if (!allDay) {
+                          start = DateTime(
+                            start.year,
+                            start.month,
+                            start.day,
+                            9,
+                          );
+                          end = DateTime(end.year, end.month, end.day, 10);
+                          due = DateTime(due.year, due.month, due.day, 17);
+                        }
+                        if (allDay) {
+                          start = day(start);
+                          end = day(end);
+                          due = day(due);
+                        }
+                        alignSchedule();
+                        preview = [];
+                      });
+                    },
+          ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            if (kind != 'todo' || repeating)
+              dateButton('START', start, (d) {
+                final shift = wall(d).difference(wall(start));
+                start = d;
+                end = fromWall(wall(end).add(shift));
+                due = fromWall(wall(due).add(shift));
+              }),
+            if (kind != 'todo')
+              dateButton(allDay ? 'LAST DAY' : 'END', end, (d) => end = d),
+            if (kind == 'todo') dateButton('DUE', due, (d) => due = d),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (!allDay) ...[
+          _EditorSection(
+            title: 'Time zone',
+            icon: Icons.public,
+            children: [
+              TextFormField(
+                controller: timezone,
+                decoration: const InputDecoration(
+                  labelText: 'Event time zone',
+                  hintText: 'America/Toronto',
+                  helperMaxLines: 2,
+                  helperText:
+                      'Keeps the same local hour through daylight saving changes',
+                ),
+                onChanged: (_) => changed(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        _EditorSection(
+          title: 'Recurrence',
+          icon: Icons.event_repeat,
+          controller: recurrenceSection,
+          initiallyExpanded: repeating,
+          children: [
+            RepeatEditor(
+              draft: repeat,
+              start: start,
+              disabled: saving,
+              onChanged: () {
+                setState(() {
+                  alignSchedule();
+                  preview = [];
+                  error = null;
+                });
+              },
+            ),
+            if (repeating || extra.isNotEmpty || skipped.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final group in [
+                    ('Extra dates', extra),
+                    ('Skipped dates', skipped),
+                  ])
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                group.$1,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => addDate(group.$2),
+                              icon: const Icon(Icons.add, size: 14),
+                              label: const Text('Add date'),
+                            ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final value in group.$2)
+                              InputChip(
+                                label: Text(
+                                  value,
+                                  style: const TextStyle(fontSize: 10),
+                                ),
+                                onDeleted: () {
+                                  setState(() {
+                                    group.$2.remove(value);
+                                    preview = [];
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              OutlinedButton.icon(
+                onPressed: saving || previewing ? null : previewSchedule,
+                icon: const Icon(Icons.event_repeat, size: 17),
+                label: Text(
+                  previewing ? 'Checking dates…' : 'Preview upcoming dates',
+                ),
+              ),
+              if (preview.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColours.of(context).paper,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'UPCOMING',
+                        style: TextStyle(
+                          fontSize: 10,
+                          letterSpacing: 1.2,
+                          color: Color(0xFF788279),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 14,
+                        runSpacing: 2,
+                        children: [
+                          for (final item in preview)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Text(
+                                _previewLabel(item),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        _EditorSection(
+          title: 'Remind me',
+          icon: Icons.notifications_outlined,
+          initiallyExpanded: reminderMinutes != null,
+          children: [
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final option
+                    in <int?, String>{
+                      null: 'None',
+                      0: allDay ? 'On the day · 9 AM' : 'At the time',
+                      5: '5 min',
+                      15: '15 min',
+                      30: '30 min',
+                      60: '1 hour',
+                      1440: '1 day',
+                    }.entries)
+                  ChoiceChip(
+                    key: ValueKey('reminder-${option.key}'),
+                    label: Text(
+                      option.value,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    selected: reminderMinutes == option.key,
+                    showCheckmark: false,
+                    onSelected:
+                        saving
+                            ? null
+                            : (_) =>
+                                setState(() => reminderMinutes = option.key),
+                  ),
+              ],
+            ),
+            if (reminderMinutes != null && !widget.state.notificationsEnabled)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: TextButton(
+                  onPressed: () async {
+                    try {
+                      await widget.state.savePreferences(notifications: true);
+                      if (mounted) setState(() {});
+                    } catch (e) {
+                      if (mounted) setState(() => error = e.toString());
+                    }
+                  },
+                  child: const Text('Enable local notifications in Settings'),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget guests() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (!special && calendar.kind == 'personal' && !coOrganizer) ...[
+        TextFormField(
+          controller: people,
+          decoration: const InputDecoration(
+            labelText: 'Invite people (optional)',
+            helperText: 'Usernames · invites are sent when you sync.',
+            hintText: 'jamie, sam',
+            prefixIcon: Icon(Icons.people_outline, size: 19),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (hasInvitationLinks && !coOrganizer) ...[
+        TextFormField(
+          controller: organizers,
+          maxLength: 3000,
+          decoration: const InputDecoration(
+            labelText: 'Co-organizers (optional)',
+            helperMaxLines: 3,
+            helperText:
+                'Comma-separated Spacetime usernames. Co-organizers can edit and share this event.',
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (hasInvitationLinks)
+        _EditorSection(
+          title: 'Link invitations',
+          icon: Icons.link,
+          controller: linksSection,
+          initiallyExpanded: inviteVisibility.isNotEmpty,
+          children: [
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final option
+                    in {
+                      '': 'Off',
+                      'public': 'Public',
+                      'private': 'Private',
+                    }.entries)
+                  ChoiceChip(
+                    label: Text(option.value),
+                    selected: inviteVisibility == option.key,
+                    onSelected:
+                        saving
+                            ? null
+                            : (_) =>
+                                setState(() => inviteVisibility = option.key),
+                  ),
+              ],
+            ),
+            if (inviteVisibility.isNotEmpty)
+              Text(
+                inviteVisibility == 'public'
+                    ? 'Anyone with the link can RSVP without an account.'
+                    : 'Guests must enter an invited contact to open the link.',
+              ),
+            if (inviteVisibility == 'private')
+              TextFormField(
+                controller: invitedContacts,
+                maxLength: 10000,
+                decoration: const InputDecoration(
+                  labelText: 'Invited contacts',
+                  hintText: 'jamie, +1 416 555 0100, sam@example.com',
+                  helperMaxLines: 3,
+                  helperText:
+                      'Separate usernames, phones with country code, or emails with commas.',
+                ),
+              ),
+            if (inviteVisibility.isNotEmpty)
+              const Text(
+                'Guests see the guest list after responding. Sign in and sync to share. Changing privacy or turning links off revokes previous links.',
+              ),
+          ],
+        )
+      else if (special || calendar.kind != 'personal' || coOrganizer)
+        const Text('Guest invitations are unavailable for this entry.'),
+    ],
   );
   String _previewLabel(Map<String, dynamic> item) {
     final raw =
@@ -966,5 +1091,53 @@ class _EntryEditorState extends State<EntryEditor> {
     return allDay
         ? DateFormat('EEE, MMM d, y').format(d)
         : '${DateFormat(widget.state.use24Hour ? 'EEE, MMM d, y · HH:mm' : 'EEE, MMM d, y · h:mm a').format(d)} · ${timezone.text}';
+  }
+}
+
+enum _EditorTab {
+  details('Details'),
+  schedule('Schedule'),
+  guests('Guests');
+
+  const _EditorTab(this.label);
+  final String label;
+}
+
+class _EditorSection extends StatelessWidget {
+  const _EditorSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+    this.controller,
+    this.initiallyExpanded = false,
+  });
+
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+  final ExpansibleController? controller;
+  final bool initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = AppColours.of(context);
+    final border = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: colours.line),
+    );
+    return ExpansionTile(
+      controller: controller,
+      initiallyExpanded: initiallyExpanded,
+      maintainState: true,
+      leading: Icon(icon, size: 20),
+      title: Text(title),
+      shape: border,
+      collapsedShape: border,
+      backgroundColor: colours.scheme.surface,
+      collapsedBackgroundColor: colours.scheme.surface,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      childrenPadding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      children: children,
+    );
   }
 }

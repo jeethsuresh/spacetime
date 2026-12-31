@@ -257,6 +257,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('header-add-event')));
       await tester.pumpAndSettle();
       expect(find.byType(EntryEditor), findsOneWidget);
+      expect(tester.getSize(find.byType(EntryEditor)), size);
       expect(find.widgetWithText(ChoiceChip, 'Event'), findsOneWidget);
       await tester.tap(find.byTooltip('Close editor'));
       await tester.pumpAndSettle();
@@ -511,6 +512,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Schedule'));
+    await tester.pumpAndSettle();
     expect(find.text('DUE'), findsOneWidget);
     expect(find.text('START'), findsNothing);
     await tester.ensureVisible(find.text('Create entry'));
@@ -539,6 +542,8 @@ void main() {
         find.widgetWithText(TextFormField, 'Location (optional)'),
         findsNothing,
       );
+      await tester.tap(find.widgetWithText(Tab, 'Guests'));
+      await tester.pumpAndSettle();
       expect(
         find.widgetWithText(TextFormField, 'Invite people (optional)'),
         findsNothing,
@@ -626,6 +631,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Schedule'));
     await tester.pumpAndSettle();
     expect(find.text('Mar 8, 2026'), findsNWidgets(2));
     expect(tester.takeException(), isNull);

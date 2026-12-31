@@ -123,7 +123,6 @@ class TimeGrid extends StatefulWidget {
   final void Function(Entry) onEntry;
   final Color Function(Entry)? colorFor, backgroundFor, foregroundFor;
   final String Function(Entry)? statusFor;
-  final void Function(DateTime, Offset)? onCreateAt;
   final String? feedbackEntry;
   final String? feedbackRecurrence;
   final int feedbackSignal;
@@ -142,7 +141,6 @@ class TimeGrid extends StatefulWidget {
     this.backgroundFor,
     this.foregroundFor,
     this.statusFor,
-    this.onCreateAt,
     this.feedbackEntry,
     this.feedbackRecurrence,
     this.feedbackSignal = 0,
@@ -481,11 +479,7 @@ class _TimeGridState extends State<TimeGrid> {
                 minutes ~/ 60,
                 minutes % 60,
               );
-              if (widget.onCreateAt != null) {
-                widget.onCreateAt!(at, d.globalPosition);
-              } else {
-                widget.onCreate(at);
-              }
+              widget.onCreate(at);
             },
             child: CustomPaint(painter: _HourLines(hourHeight)),
           ),

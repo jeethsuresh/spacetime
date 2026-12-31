@@ -2,13 +2,13 @@
   "name": "Spacetime",
   "directory": "frontend",
   "engine": "flutter",
-  "version": "0.9.4",
-  "versionCode": 9004,
+  "version": "0.9.5",
+  "versionCode": 9005,
   "flutterVersion": "3.32.0-0.2.pre",
   "flutterRevision": "d3abd00e69a89a615e13969c02832ef1e0119639",
   "defines": [],
   "changes": [
-    "See the app version and release date in Settings."
+    "Create and edit entries in a full-screen form with tabs for details, scheduling and guests."
   ],
   "schemaVersion": 1,
   "slug": "spacetime",
